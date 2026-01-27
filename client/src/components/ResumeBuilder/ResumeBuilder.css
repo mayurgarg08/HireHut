@@ -1,0 +1,131 @@
+.hirehut-resume-root {
+  font-family: 'Inter', sans-serif;
+  padding: 2rem;
+  max-width: 1400px;
+  margin: auto;
+}
+
+.hirehut-resume-header {
+  text-align: center;
+  margin-bottom: 2rem;
+}
+
+.hirehut-resume-header h1 {
+  font-size: 2.5rem;
+  font-weight: 700;
+  color: #1a1a1a;
+}
+
+.hirehut-resume-header .subtitle {
+  color: #555;
+  margin-top: 0.5rem;
+  font-size: 1rem;
+}
+
+.hirehut-resume-actions {
+  margin-top: 1rem;
+  display: flex;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.hirehut-resume-actions button {
+  background: #fff;
+  border: 1px solid #007bff;
+  color: #007bff;
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.hirehut-resume-actions button.active,
+.hirehut-resume-actions button:hover {
+  background: #007bff;
+  color: #fff;
+}
+
+.hirehut-resume-body {
+  display: flex;
+  gap: 2rem;
+}
+
+.resume-sidebar {
+  width: 300px;
+  border-right: 1px solid #eee;
+  padding-right: 1rem;
+}
+
+.resume-sidebar .list-header {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.resume-sidebar .list-header button {
+  background-color: #28a745;
+  color: #fff;
+  border: none;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.resume-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.resume-list li {
+  padding: 0.75rem;
+  margin-bottom: 0.5rem;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.resume-list li:hover {
+  background-color: #f5f5f5;
+}
+
+.resume-list li.selected {
+  background-color: #007bff;
+  color: #fff;
+}
+
+.resume-list .row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.resume-main {
+  flex: 1;
+  padding-left: 1rem;
+  background: #fdfdfd;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+}
+
+.save-status {
+  margin-left: 10px;
+  color: #0f5132;
+  background: #d1e7dd;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+.download-btn {
+  background: #007bff;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.download-btn:hover {
+  background: #0056b3;
+}

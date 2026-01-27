@@ -1,0 +1,117 @@
+.resume-preview-container {
+  width: 100%;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* PDF Button */
+.pdf-btn-wrapper {
+  width: 100%;
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
+.pdf-btn {
+  background: #0066ff;
+  color: white;
+  border: none;
+  padding: 8px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: 0.2s;
+}
+.pdf-btn:hover {
+  background: #004ecc;
+}
+
+/* Printable page */
+.resume-preview {
+  width: 800px;
+  min-height: 1100px;
+  padding: 32px 40px;
+  background: white;
+  color: #111;
+  border: 1px solid #ddd;
+  font-family: "Calibri", "Segoe UI", sans-serif;
+  font-size: 14px;
+}
+
+/* Header */
+.resume-preview .header {
+  text-align: center;
+  margin-bottom: 18px;
+}
+.resume-preview .header h1 {
+  font-size: 26px;
+  margin-bottom: 4px;
+  letter-spacing: 0.5px;
+}
+.resume-preview .header .contact {
+  font-size: 13px;
+  color: #444;
+}
+.resume-preview .header .links a {
+  margin-right: 14px;
+  color: #0066ff;
+  text-decoration: none;
+  font-size: 13px;
+}
+.resume-preview .header .links a:hover {
+  text-decoration: underline;
+}
+
+/* Section layout */
+.resume-preview section {
+  margin-top: 18px;
+}
+.resume-preview section h2 {
+  font-size: 16px;
+  margin-bottom: 6px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid #ccc;
+  font-weight: 600;
+  color: #222;
+}
+
+/* Item Formatting */
+.resume-preview .item {
+  margin-bottom: 10px;
+}
+.resume-preview .item strong {
+  font-weight: 600;
+}
+.resume-preview .item .dates {
+  float: right;
+  font-size: 13px;
+  color: #555;
+}
+
+/* Lists */
+.resume-preview ul {
+  padding-left: 18px;
+  margin: 5px 0;
+}
+.resume-preview ul li {
+  margin-bottom: 4px;
+}
+
+/* Print Styles */
+@media print {
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .pdf-btn-wrapper,
+  .pdf-btn {
+    display: none !important;
+  }
+  .resume-preview {
+    border: none;
+    padding: 20px 30px;
+    width: 100%;
+  }
+}
