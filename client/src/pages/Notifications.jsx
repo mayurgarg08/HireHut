@@ -39,11 +39,14 @@ const Notifications = () => {
   const fetchNotifications = async () => {
     try {
       setLoading(true);
-      const { data } = await axios.get("/api/notifications", {
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
+      const { data } = await axios.get(
+        "https://hirehut.onrender.com/api/notifications",
+        {
+          headers: {
+            Authorization: `Bearer ${localStorage.getItem("token")}`,
+          },
         },
-      });
+      );
       setNotifications(data.data || []);
     } catch (error) {
       console.error("Failed to fetch notifications:", error);

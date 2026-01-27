@@ -63,7 +63,7 @@ router.get("/linkedin", (req, res) => {
   const authUrl = `https://www.linkedin.com/oauth/v2/authorization?` +
     `response_type=code&` +
     `client_id=${process.env.LINKEDIN_CLIENT_ID}&` +
-    `redirect_uri=${encodeURIComponent("http://localhost:5000/api/auth/linkedin/callback")}&` +
+    `redirect_uri=${encodeURIComponent("https://hirehut.onrender.com/api/auth/linkedin/callback")}&` +
     `state=${state}&` +
     `scope=${encodeURIComponent(scope)}&` +
     `prompt=login&` +
@@ -91,7 +91,7 @@ router.get("/linkedin/callback", async (req, res) => {
           code: code,
           client_id: process.env.LINKEDIN_CLIENT_ID,
           client_secret: process.env.LINKEDIN_CLIENT_SECRET,
-          redirect_uri: 'http://localhost:5000/api/auth/linkedin/callback',
+          redirect_uri: 'https://hirehut.onrender.com/api/auth/linkedin/callback',
         },
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',

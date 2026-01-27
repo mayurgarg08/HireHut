@@ -11,7 +11,7 @@ passport.use(
     {
       clientID: process.env.GOOGLE_CLIENT_ID,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-      callbackURL: "/api/auth/google/callback",
+      callbackURL: "https://hirehut.onrender.com/api/auth/google/callback",
       proxy: true,
     },
     async (accessToken, refreshToken, profile, done) => {
@@ -73,23 +73,23 @@ passport.use(
 //     async (accessToken, refreshToken, params, profile, done) => {
 //       try {
 //         console.log("LinkedIn OAuth - Access Token received");
-        
+
 //         const fetch = (await import('node-fetch')).default;
-        
+
 //         const userInfoResponse = await fetch('https://api.linkedin.com/v2/userinfo', {
 //           headers: {
 //             'Authorization': `Bearer ${accessToken}`,
 //             'Content-Type': 'application/json'
 //           }
 //         });
-        
+
 //         if (!userInfoResponse.ok) {
 //           throw new Error(`Failed to fetch user info: ${userInfoResponse.status}`);
 //         }
-        
+
 //         const userInfo = await userInfoResponse.json();
 //         console.log("LinkedIn user info:", userInfo);
-        
+
 //         const email = userInfo.email;
 //         if (!email) {
 //           console.error("No email found in LinkedIn profile");

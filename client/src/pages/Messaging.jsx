@@ -20,7 +20,7 @@ import SideNav from "../components/SideNav";
 import axiosInstance from "../api/axios";
 import { Toaster, toast } from "react-hot-toast";
 
-const SOCKET_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const SOCKET_URL = import.meta.env.VITE_API_URL || "https://hirehut.onrender.com";
 
 const ChatPage = () => {
   const { userId } = useParams();

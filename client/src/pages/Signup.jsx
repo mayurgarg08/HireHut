@@ -31,11 +31,14 @@ export default function Signup() {
     setError(""); // Clear any previous errors
 
     try {
-      const { data } = await axios.post("/api/users/register", {
-        name,
-        email,
-        password,
-      });
+      const { data } = await axios.post(
+        "https://hirehut.onrender.com/api/users/register",
+        {
+          name,
+          email,
+          password,
+        },
+      );
       localStorage.setItem("token", data.token);
       navigate("/");
     } catch (err) {
@@ -45,12 +48,12 @@ export default function Signup() {
 
   const handleGoogleLogin = () => {
     setError("");
-    window.location.href = `http://localhost:5000/api/auth/google`;
+    window.location.href = `https://hirehut.onrender.com/api/auth/google`;
   };
 
   const handleLinkedInLogin = () => {
     setError("");
-    window.location.href = `http://localhost:5000/api/auth/linkedin`;
+    window.location.href = `https://hirehut.onrender.com/api/auth/linkedin`;
   };
 
   return (

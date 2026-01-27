@@ -28,7 +28,7 @@ export default function Login() {
     e.preventDefault();
     setError("");
     try {
-      const { data } = await axios.post("/api/users/login", {
+      const { data } = await axios.post("https://hirehut.onrender.com/api/users/login", {
         email,
         password,
       });
@@ -42,12 +42,12 @@ export default function Login() {
 
   const handleGoogleLogin = () => {
     setError("");
-    window.location.href = `/api/auth/google`;
+    window.location.href = "https://hirehut.onrender.com/api/auth/google";
   };
 
   const handleLinkedInLogin = () => {
     setError("");
-    window.location.href = `/api/auth/linkedin?force=true`;
+    window.location.href = "https://hirehut.onrender.com/api/auth/linkedin?force=true";
   };
 
   return (

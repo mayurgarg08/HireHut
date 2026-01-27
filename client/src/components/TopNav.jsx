@@ -59,7 +59,7 @@ export default function Navbar({ setIsOpen, isOpen }) {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     window.location.href =
-      "https://accounts.google.com/Logout?continue=https://appengine.google.com/_ah/logout?continue=http://localhost:5173/login";
+      "https://accounts.google.com/Logout?continue=https://appengine.google.com/_ah/logout?continue=https://mayur-hirehut.netlify.app/login";
     navigate("/login");
   };
 
