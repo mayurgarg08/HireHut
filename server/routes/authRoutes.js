@@ -32,6 +32,11 @@ router.get(
         );
       }
 
+      // Admins must use password + access code, so social login can't bypass the code
+      if (req.user.role === "admin") {
+        return res.redirect(`${process.env.CLIENT_URL}/login?error=admin_password_required`);
+      }
+
       const token = jwt.sign(
         { id: req.user._id.toString() },
         process.env.JWT_SECRET,
@@ -43,6 +48,7 @@ router.get(
           _id: req.user._id,
           name: req.user.name,
           email: req.user.email,
+          role: req.user.role,
         }),
       );
 
@@ -139,6 +145,10 @@ router.get("/linkedin/callback", async (req, res) => {
     } else {
       console.log("Existing LinkedIn user logged in:", user._id);
     }
+    if (user.role === "admin") {
+      return res.redirect(`${process.env.CLIENT_URL}/login?error=admin_password_required`);
+    }
+
     const token = jwt.sign(
       { id: user._id.toString() },
       process.env.JWT_SECRET,
@@ -150,6 +160,7 @@ router.get("/linkedin/callback", async (req, res) => {
         _id: user._id,
         name: user.name,
         email: user.email,
+        role: user.role,
       })
     );
 

@@ -35,7 +35,12 @@ export const getMyProfile = async (req, res) => {
 export const updateMyProfile = async (req, res) => {
   try {
     const userId = req.user._id;
-    const update = req.body || {};
+    const update = { ...(req.body || {}) };
+
+    // Fields users must never set on themselves (role changes go through admins only)
+    for (const field of ["role", "password", "email", "googleId", "linkedinId", "blockedUsers", "mutedConversations", "_id", "profileViews"]) {
+      delete update[field];
+    }
 
     // set lastUpdated so client shows fresh timestamp immediately
     update.lastUpdated = Date.now();
@@ -53,6 +58,9 @@ export const updateMyProfile = async (req, res) => {
         .json({ success: false, message: "User not found" });
     return res.json({ success: true, data: updated });
   } catch (err) {
+    if (err.name === "ValidationError" || err.name === "CastError") {
+      return res.status(400).json({ success: false, message: err.message });
+    }
     console.error("updateMyProfile error", err);
     return res.status(500).json({ success: false, message: "Server error" });
   }

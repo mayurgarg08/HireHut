@@ -1,8 +1,9 @@
 // src/api/axios.js
 import axios from "axios";
+import { API_URL } from "@/lib/config";
 
 const axiosInstance = axios.create({
-  baseURL: "https://hirehut.onrender.com/api",
+  baseURL: API_URL,
 });
 
 // Automatically attach token to every request

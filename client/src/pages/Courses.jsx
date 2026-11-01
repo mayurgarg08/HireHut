@@ -18,6 +18,8 @@ import {
 import TopNav from "../components/TopNav";
 import SideNav from "../components/SideNav";
 import axiosInstance from "../api/axios";
+import { trackPostClick } from "@/lib/auth";
+import HireHutBadge from "../components/HireHutBadge";
 
 export default function CoursesPage() {
   const [isOpen, setIsOpen] = useState(false);
@@ -184,6 +186,34 @@ export default function CoursesPage() {
           let durationHours = 
             course.duration || 
             Math.floor(Math.random() * 40) + 10;
+
+          // Posted on HireHut: use the real values instead of placeholder stats
+          if (course.isPosted) {
+            const hours = Number(course.duration) || 0;
+            return {
+              id,
+              title: course.title,
+              instructor: course.platform,
+              thumbnail: course.pic || "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=400",
+              rating: 0,
+              reviews: 0,
+              students: course.clicks || 0,
+              price: Number(course.price) || 0,
+              originalPrice: null,
+              category: course.category || "General",
+              level: course.level || "All Levels",
+              duration: hours ? `${hours} hours` : "Self-paced",
+              durationHours: hours,
+              tags: course.tags?.length ? course.tags : [course.category || "Course"],
+              bestseller: Boolean(course.featured),
+              language: course.language || "English",
+              lastUpdated: new Date(course.savedtime).toLocaleDateString("en-US", { month: "long", year: "numeric" }),
+              lectures: 0,
+              applyUrl: course.coupon || "#",
+              isPosted: true,
+              postId: course.postId,
+            };
+          }
 
           return {
             id,
@@ -662,6 +692,9 @@ export default function CoursesPage() {
                             </p>
 
                             {/* Rating & Students */}
+                            {course.isPosted ? (
+                              <HireHutBadge className="self-start" />
+                            ) : (
                             <div className="flex items-center gap-3 text-sm">
                               <div className="flex items-center gap-1">
                                 <span className="font-bold text-gray-900">
@@ -684,6 +717,7 @@ export default function CoursesPage() {
                                 </span>
                               </div>
                             </div>
+                            )}
 
                             {/* Course Info */}
                             <div className="flex items-center gap-3 text-xs text-gray-600">
@@ -691,10 +725,12 @@ export default function CoursesPage() {
                                 <Clock className="w-3.5 h-3.5" />
                                 {course.duration}
                               </span>
-                              <span className="flex items-center gap-1">
-                                <PlayCircle className="w-3.5 h-3.5" />
-                                {course.lectures} lectures
-                              </span>
+                              {course.lectures > 0 && (
+                                <span className="flex items-center gap-1">
+                                  <PlayCircle className="w-3.5 h-3.5" />
+                                  {course.lectures} lectures
+                                </span>
+                              )}
                             </div>
 
                             {/* Students Enrolled */}
@@ -750,6 +786,7 @@ export default function CoursesPage() {
 
                               <button
                                 onClick={() => {
+                                  trackPostClick(course);
                                   if (course.applyUrl && course.applyUrl !== "#") {
                                     window.open(course.applyUrl, "_blank");
                                   }

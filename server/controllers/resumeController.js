@@ -1,6 +1,6 @@
+import { renderResumePdf, resumeFileName } from "../services/resumePdf.js";
 import Resume from "../models/Resume.js";
 import User from "../models/User.js";
-import PDFDocument from "pdfkit";
 
 function calculateResumeProgress(resume) {
   let score = 0;
@@ -117,72 +117,29 @@ export const deleteResume = async (req, res) => {
 // Download resume as PDF (simple layout)
 export const downloadResume = async (req, res) => {
   try {
-    const resume = await Resume.findById(req.params.id);
+    const resume = await Resume.findById(req.params.id).lean();
     if (!resume) return res.status(404).json({ message: "Resume not found" });
     if (resume.user.toString() !== req.user.id)
       return res.status(403).json({ message: "Forbidden" });
 
-    const doc = new PDFDocument({ margin: 50 });
     res.setHeader("Content-Type", "application/pdf");
-    res.setHeader(
-      "Content-Disposition",
-      `attachment; filename=resume-${resume._id}.pdf`
-    );
-    doc.pipe(res);
-
-    const p = resume.personalInfo || {};
-    doc.fontSize(20).text(p.fullName || "Resume", { underline: true });
-    doc.moveDown();
-    if (p.objective) {
-      doc.fontSize(12).text("Objective", { bold: true });
-      doc.fontSize(10).text(p.objective);
-      doc.moveDown();
-    }
-
-    if (resume.experience && resume.experience.length) {
-      doc.fontSize(12).text("Experience");
-      resume.experience.forEach((exp) => {
-        doc
-          .fontSize(11)
-          .text(`${exp.position || ""} — ${exp.company || ""}`, {
-            continued: false,
-          });
-        if (exp.startDate || exp.endDate)
-          doc
-            .fontSize(10)
-            .text(`${exp.startDate || ""} — ${exp.endDate || ""}`);
-        if (exp.description) doc.fontSize(10).text(exp.description);
-        doc.moveDown(0.5);
-      });
-      doc.moveDown();
-    }
-
-    if (resume.education && resume.education.length) {
-      doc.fontSize(12).text("Education");
-      resume.education.forEach((edu) => {
-        doc.fontSize(11).text(`${edu.degree || ""} — ${edu.institution || ""}`);
-        if (edu.startDate || edu.endDate)
-          doc
-            .fontSize(10)
-            .text(`${edu.startDate || ""} — ${edu.endDate || ""}`);
-        if (edu.description) doc.fontSize(10).text(edu.description);
-        doc.moveDown(0.5);
-      });
-      doc.moveDown();
-    }
-
-    if (resume.skills) {
-      doc.fontSize(12).text("Skills");
-      const tech = (resume.skills.technical || []).join(", ");
-      const soft = (resume.skills.soft || []).join(", ");
-      if (tech) doc.fontSize(10).text(`Technical: ${tech}`);
-      if (soft) doc.fontSize(10).text(`Soft: ${soft}`);
-      doc.moveDown();
-    }
-
-    doc.end();
+    res.setHeader("Content-Disposition", `attachment; filename="${resumeFileName(resume)}"`);
+    renderResumePdf(resume, res);
   } catch (err) {
     console.error("downloadResume error", err);
     res.status(500).json({ message: "Server error" });
+  }
+};
+
+// POST /api/resume/pdf: renders the resume currently in the editor (saved or not)
+export const renderResume = async (req, res) => {
+  try {
+    const resume = req.body || {};
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="${resumeFileName(resume)}"`);
+    renderResumePdf(resume, res);
+  } catch (err) {
+    console.error("renderResume error", err);
+    res.status(500).json({ message: "Couldn't generate PDF" });
   }
 };

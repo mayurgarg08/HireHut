@@ -20,11 +20,55 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { fetchMyResumes, createOrUpdateResume } from "../api/resume";
-import html2pdf from "html2pdf.js";
 import axiosInstance from "../api/axios";
 import { useLocation, useNavigate } from "react-router-dom";
 import TopNav from "../components/TopNav";
 import SideNav from "../components/SideNav";
+
+const LIST_SECTIONS = ["education", "experience", "projects", "certifications", "achievements"];
+
+// The database doesn't store the editor's item ids, so give every loaded item one.
+// Without this, editing or deleting one entry would change every entry in that section.
+const withIds = (resume) => {
+  const copy = { ...resume, skills: { technical: [], soft: [], ...(resume.skills || {}) } };
+  LIST_SECTIONS.forEach((section) => {
+    copy[section] = (resume[section] || []).map((item, i) => ({
+      ...item,
+      id: item.id || `${section}-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`,
+    }));
+  });
+  return copy;
+};
+
+// "2024-05" -> "May 2024" for display; free-text dates are shown as typed
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const fmtDate = (v) => {
+  const m = String(v || "").match(/^(\d{4})-(\d{2})$/);
+  return m ? `${MONTHS[Number(m[2]) - 1]} ${m[1]}` : v || "";
+};
+const dateRange = (start, end, current) =>
+  [fmtDate(start), current ? "Present" : fmtDate(end)].filter(Boolean).join(" – ");
+
+// Each non-empty line of a description is one bullet point
+const toBullets = (text) =>
+  String(text || "")
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim())
+    .filter(Boolean);
+
+function Bullets({ text, className = "" }) {
+  const items = toBullets(text);
+  if (!items.length) return null;
+  return (
+    <ul className={`list-disc pl-5 space-y-1 text-gray-600 ${className}`}>
+      {items.map((b, i) => (
+        <li key={i}>{b}</li>
+      ))}
+    </ul>
+  );
+}
+
+const BULLET_HINT = "One point per line. Each line becomes a bullet. Start with an action verb and add numbers (e.g. \"Reduced load time by 40%\").";
 
 export default function HireHutResume() {
   const [isEditing, setIsEditing] = useState(false);
@@ -63,7 +107,7 @@ export default function HireHutResume() {
     const loadResume = async () => {
       const res = await fetchMyResumes();
       if (res.success && res.resumes?.length > 0) {
-        setResumeData(res.resumes[0]);
+        setResumeData(withIds(res.resumes[0]));
         setHasExistingResume(true);
       }
     };
@@ -116,6 +160,7 @@ export default function HireHutResume() {
             id: Date.now(),
             company: "",
             position: "",
+            location: "",
             startDate: "",
             endDate: "",
             current: false,
@@ -126,8 +171,11 @@ export default function HireHutResume() {
             id: Date.now(),
             name: "",
             technologies: "",
+            startDate: "",
+            endDate: "",
             description: "",
             link: "",
+            github: "",
           }
         : section === "certifications"
         ? {
@@ -216,369 +264,25 @@ export default function HireHutResume() {
     window.dispatchEvent(new Event("resumeUpdated"));
   };
 
+  // The server renders a real-text PDF (selectable, ATS-readable, clickable links)
+  // from whatever is currently in the editor, saved or not.
   const handleDownload = async () => {
-    const resumeHTML = generateProfessionalResume();
-
-    // create visible wrapper at top-left so html2canvas can render it reliably
-    const wrapper = document.createElement("div");
-    wrapper.style.position = "fixed";
-    wrapper.style.left = "0";
-    wrapper.style.top = "0";
-    wrapper.style.zIndex = "99999";
-    wrapper.style.width = "8.5in";
-    wrapper.style.background = "#fff";
-    wrapper.style.padding = "0.5in";
-    wrapper.style.boxSizing = "border-box";
-    wrapper.style.color = "#000";
-    // slightly offscreen visually without being outside viewport: keep visible but hide by transform after render
-    wrapper.style.transform = "translateY(0)";
-    wrapper.style.boxShadow = "none";
-
-    const style = document.createElement("style");
-    style.innerHTML = `
-      * { margin: 0; padding: 0; box-sizing: border-box; }
-      body, .resume-wrapper { font-family: 'Calibri', 'Arial', sans-serif; font-size: 11pt; line-height: 1.4; color: #000; }
-      .resume-container { max-width: 8.5in; margin: 0 auto; }
-      .header { text-align: center; margin-bottom: 16px; border-bottom: 2px solid #000; padding-bottom: 10px; }
-      .name { font-size: 24pt; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
-      .contact { font-size: 10pt; color: #333; }
-      .contact span { margin: 0 8px; }
-      .contact a { color: #0066cc; text-decoration: none; }
-      .section { margin-bottom: 16px; }
-      .section-title { font-size: 12pt; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1.5px solid #000; padding-bottom: 4px; margin-bottom: 10px; }
-      .objective-text { text-align: justify; line-height: 1.5; }
-      .edu-item { margin-bottom: 12px; }
-      .edu-header { display: flex; justify-content: space-between; margin-bottom: 4px; }
-      .edu-degree { font-weight: bold; font-size: 11pt; }
-      .edu-institution { font-size: 10pt; font-style: italic; }
-      .edu-gpa { font-size: 10pt; }
-      .edu-date { font-size: 10pt; font-weight: 600; }
-      .exp-item { margin-bottom: 14px; }
-      .exp-header { display: flex; justify-content: space-between; margin-bottom: 4px; }
-      .exp-title { font-weight: bold; font-size: 11pt; }
-      .exp-company { font-size: 10pt; font-style: italic; }
-      .exp-date { font-size: 10pt; font-weight: 600; }
-      .exp-desc { margin-top: 4px; text-align: justify; }
-      .project-item { margin-bottom: 14px; }
-      .project-header { margin-bottom: 4px; }
-      .project-name { font-weight: bold; font-size: 11pt; display: inline; }
-      .project-link { font-size: 9pt; color: #0066cc; margin-left: 8px; }
-      .project-tech { font-size: 10pt; font-style: italic; color: #555; margin-top: 2px; }
-      .project-desc { margin-top: 4px; text-align: justify; }
-      .skills-grid { display: grid; grid-template-columns: 120px 1fr; gap: 8px; }
-      .skill-label { font-weight: bold; }
-      .skill-list { display: flex; flex-wrap: wrap; gap: 4px; }
-      .skill-tag { display: inline-block; padding: 2px 8px; background: #f0f0f0; border: 1px solid #ddd; border-radius: 3px; font-size: 10pt; }
-      .cert-item { margin-bottom: 10px; }
-      .cert-header { display: flex; justify-content: space-between; }
-      .cert-name { font-weight: bold; font-size: 10.5pt; }
-      .cert-issuer { font-size: 10pt; font-style: italic; }
-      .cert-date { font-size: 10pt; }
-      .achievement-item { margin-bottom: 6px; padding-left: 16px; position: relative; }
-      .achievement-item:before { content: '•'; position: absolute; left: 0; font-weight: bold; }
-      .links-section { display: flex; gap: 20px; justify-content: center; margin-top: 8px; font-size: 10pt; }
-      .link-item { display: flex; align-items: center; gap: 4px; }
-      .link-item a { color: #0066cc; text-decoration: none; }
-    `;
-    wrapper.appendChild(style);
-
-    const content = document.createElement("div");
-    content.className = "resume-wrapper";
-    content.innerHTML = resumeHTML;
-    wrapper.appendChild(content);
-
-    // add to DOM and force reflow
-    document.body.appendChild(wrapper);
-
-    // wait a bit for fonts/images/layout to settle
-    await new Promise((r) => setTimeout(r, 300));
-
-    const filename =
-      (resumeData.personalInfo.fullName || "resume")
-        .trim()
-        .replace(/\s+/g, "_")
-        .toLowerCase() + ".pdf";
-
-    const opt = {
-      margin: [0.5, 0.5, 0.5, 0.5],
-      filename,
-      image: { type: "jpeg", quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true, logging: false },
-      jsPDF: { unit: "in", format: "letter", orientation: "portrait" },
-    };
-
     try {
-      await html2pdf().set(opt).from(content).save();
+      const payload = { ...resumeData };
+      const res = await axiosInstance.post("/resume/pdf", payload, { responseType: "blob" });
+      const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download =
+        (resumeData.personalInfo.fullName || "resume").trim().replace(/\s+/g, "_").toLowerCase() + "_resume.pdf";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
-      console.error("PDF generation error:", err);
-      alert("❌ Failed to generate PDF. Check console for details.");
-    } finally {
-      wrapper.remove();
+      console.error("PDF download error:", err);
+      alert("❌ Couldn't generate the PDF. Please try again.");
     }
-  };
-
-  const generateProfessionalResume = () => {
-    const {
-      personalInfo,
-      education,
-      experience,
-      projects,
-      skills,
-      certifications,
-      achievements,
-    } = resumeData;
-
-    return `
-      <div class="resume-container">
-        <!-- Header -->
-        <div class="header">
-          <div class="name">${personalInfo.fullName || "Your Name"}</div>
-          <div class="contact">
-            ${personalInfo.email ? `<span>${personalInfo.email}</span>` : ""}
-            ${personalInfo.phone ? `<span>| ${personalInfo.phone}</span>` : ""}
-            ${
-              personalInfo.location
-                ? `<span>| ${personalInfo.location}</span>`
-                : ""
-            }
-          </div>
-          ${
-            personalInfo.linkedin ||
-            personalInfo.github ||
-            personalInfo.portfolio
-              ? `
-            <div class="links-section">
-              ${
-                personalInfo.github
-                  ? `<div class="link-item"><a href="${personalInfo.github}">GitHub ↗</a></div>`
-                  : ""
-              }
-              ${
-                personalInfo.linkedin
-                  ? `<div class="link-item"><a href="${personalInfo.linkedin}">LinkedIn ↗</a></div>`
-                  : ""
-              }
-              ${
-                personalInfo.portfolio
-                  ? `<div class="link-item"><a href="${personalInfo.portfolio}">Portfolio ↗</a></div>`
-                  : ""
-              }
-            </div>
-          `
-              : ""
-          }
-        </div>
-
-        <!-- Career Objective -->
-        ${
-          personalInfo.objective
-            ? `
-          <div class="section">
-            <div class="section-title">Career Objective</div>
-            <div class="objective-text">${personalInfo.objective}</div>
-          </div>
-        `
-            : ""
-        }
-
-        <!-- Education -->
-        ${
-          education.length > 0
-            ? `
-          <div class="section">
-            <div class="section-title">Education</div>
-            ${education
-              .map(
-                (edu) => `
-              <div class="edu-item">
-                <div class="edu-header">
-                  <div>
-                    <div class="edu-degree">${edu.degree}${
-                  edu.field ? `, ${edu.field}` : ""
-                }</div>
-                    <div class="edu-institution">${edu.institution}</div>
-                    ${
-                      edu.gpa
-                        ? `<div class="edu-gpa">${
-                            edu.gpa.includes("GPA") || edu.gpa.includes("CGPA")
-                              ? edu.gpa
-                              : `CGPA: ${edu.gpa}`
-                          }</div>`
-                        : ""
-                    }
-                  </div>
-                  <div class="edu-date">${edu.startDate}${
-                  edu.endDate ? ` - ${edu.endDate}` : ""
-                }</div>
-                </div>
-                ${edu.description ? `<div>${edu.description}</div>` : ""}
-              </div>
-            `
-              )
-              .join("")}
-          </div>
-        `
-            : ""
-        }
-
-        <!-- Trainings/Certifications -->
-        ${
-          certifications.length > 0
-            ? `
-          <div class="section">
-            <div class="section-title">Trainings / Certifications</div>
-            ${certifications
-              .map(
-                (cert) => `
-              <div class="cert-item">
-                <div class="cert-header">
-                  <div>
-                    <div class="cert-name">${cert.name}</div>
-                    <div class="cert-issuer">${cert.issuer}${
-                  cert.location ? `, ${cert.location}` : ""
-                }</div>
-                  </div>
-                  <div class="cert-date">${cert.date}</div>
-                </div>
-              </div>
-            `
-              )
-              .join("")}
-          </div>
-        `
-            : ""
-        }
-
-        <!-- Skills -->
-        ${
-          skills.technical.length > 0 || skills.soft.length > 0
-            ? `
-          <div class="section">
-            <div class="section-title">Skills</div>
-            <div class="skills-grid">
-              ${
-                skills.technical.length > 0
-                  ? `
-                <div class="skill-label">Technical:</div>
-                <div class="skill-list">
-                  ${skills.technical
-                    .map((skill) => `<span class="skill-tag">${skill}</span>`)
-                    .join("")}
-                </div>
-              `
-                  : ""
-              }
-              ${
-                skills.soft.length > 0
-                  ? `
-                <div class="skill-label">Soft Skills:</div>
-                <div class="skill-list">
-                  ${skills.soft
-                    .map((skill) => `<span class="skill-tag">${skill}</span>`)
-                    .join("")}
-                </div>
-              `
-                  : ""
-              }
-            </div>
-          </div>
-        `
-            : ""
-        }
-
-        <!-- Projects -->
-        ${
-          projects.length > 0
-            ? `
-          <div class="section">
-            <div class="section-title">Projects</div>
-            ${projects
-              .map(
-                (proj) => `
-              <div class="project-item">
-                <div class="project-header">
-                  <span class="project-name">${proj.name}</span>
-                  ${
-                    proj.link
-                      ? `<a href="${proj.link}" class="project-link">↗</a>`
-                      : ""
-                  }
-                </div>
-                ${
-                  proj.technologies
-                    ? `<div class="project-tech">Tech Stack: ${proj.technologies}</div>`
-                    : ""
-                }
-                ${
-                  proj.description
-                    ? `<div class="project-desc">${proj.description}</div>`
-                    : ""
-                }
-              </div>
-            `
-              )
-              .join("")}
-          </div>
-        `
-            : ""
-        }
-
-        <!-- Experience -->
-        ${
-          experience.length > 0
-            ? `
-          <div class="section">
-            <div class="section-title">Work Experience</div>
-            ${experience
-              .map(
-                (exp) => `
-              <div class="exp-item">
-                <div class="exp-header">
-                  <div>
-                    <div class="exp-title">${exp.position}</div>
-                    <div class="exp-company">${exp.company}</div>
-                  </div>
-                  <div class="exp-date">${exp.startDate}${
-                  exp.current
-                    ? " - Present"
-                    : exp.endDate
-                    ? ` - ${exp.endDate}`
-                    : ""
-                }</div>
-                </div>
-                ${
-                  exp.description
-                    ? `<div class="exp-desc">${exp.description}</div>`
-                    : ""
-                }
-              </div>
-            `
-              )
-              .join("")}
-          </div>
-        `
-            : ""
-        }
-
-        <!-- Achievements -->
-        ${
-          achievements.length > 0
-            ? `
-          <div class="section">
-            <div class="section-title">Achievements</div>
-            ${achievements
-              .map(
-                (ach) => `
-              <div class="achievement-item">${ach.description}</div>
-            `
-              )
-              .join("")}
-          </div>
-        `
-            : ""
-        }
-      </div>
-    `;
   };
 
   const SkillInput = ({ type, label }) => {
@@ -790,11 +494,11 @@ export default function HireHutResume() {
                 )}
               </div>
 
-              {/* Career Objective */}
+              {/* Professional Summary */}
               <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8">
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-lg font-semibold text-gray-900 uppercase tracking-wide">
-                    Career Objective
+                    Professional Summary
                   </h3>
                   {!isEditing && (
                     <button
@@ -807,7 +511,7 @@ export default function HireHutResume() {
                 </div>
                 {isEditing ? (
                   <textarea
-                    placeholder="Write your career objective..."
+                    placeholder={'2–3 lines: who you are, your strongest skills, and the role you want. E.g. "Final-year CSE student and MERN developer who has shipped 3 production apps, seeking an SDE internship."'}
                     value={resumeData.personalInfo.objective}
                     onChange={(e) =>
                       handlePersonalInfoChange("objective", e.target.value)
@@ -818,7 +522,7 @@ export default function HireHutResume() {
                 ) : (
                   <p className="text-gray-700 leading-relaxed">
                     {resumeData.personalInfo.objective ||
-                      "Add your career objective..."}
+                      "Add a 2–3 line professional summary..."}
                   </p>
                 )}
               </div>
@@ -1017,7 +721,21 @@ export default function HireHutResume() {
                             />
                             <input
                               type="text"
-                              placeholder="Start Date"
+                              placeholder="Location (e.g. Pune · Hybrid)"
+                              value={exp.location || ""}
+                              onChange={(e) =>
+                                updateSection(
+                                  "experience",
+                                  exp.id,
+                                  "location",
+                                  e.target.value
+                                )
+                              }
+                              className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 md:col-span-2"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Start Date (e.g. May 2025)"
                               value={exp.startDate}
                               onChange={(e) =>
                                 updateSection(
@@ -1031,7 +749,7 @@ export default function HireHutResume() {
                             />
                             <input
                               type="text"
-                              placeholder="End Date"
+                              placeholder="End Date (e.g. Jul 2025)"
                               value={exp.endDate}
                               onChange={(e) =>
                                 updateSection(
@@ -1063,8 +781,9 @@ export default function HireHutResume() {
                               Currently working here
                             </span>
                           </label>
+                          <p className="text-xs text-gray-500 -mb-2">{BULLET_HINT}</p>
                           <textarea
-                            placeholder="Job Description & Responsibilities"
+                            placeholder={"Built 6 REST APIs in Node.js for the HR portal\nCut page load time by 35% with caching"}
                             value={exp.description}
                             onChange={(e) =>
                               updateSection(
@@ -1085,18 +804,16 @@ export default function HireHutResume() {
                               <h4 className="font-semibold text-gray-900">
                                 {exp.position}
                               </h4>
-                              <p className="text-gray-700">{exp.company}</p>
+                              <p className="text-gray-700">
+                                {exp.company}
+                                {exp.location && <span className="text-gray-500"> · {exp.location}</span>}
+                              </p>
                             </div>
                             <span className="text-sm text-gray-600 whitespace-nowrap ml-4">
-                              {exp.startDate} -{" "}
-                              {exp.current ? "Present" : exp.endDate}
+                              {dateRange(exp.startDate, exp.endDate, exp.current)}
                             </span>
                           </div>
-                          {exp.description && (
-                            <p className="text-gray-600 mt-2">
-                              {exp.description}
-                            </p>
-                          )}
+                          <Bullets text={exp.description} className="mt-2" />
                         </div>
                       )}
                     </div>
@@ -1137,81 +854,105 @@ export default function HireHutResume() {
                       )}
                       {isEditing ? (
                         <div className="border border-gray-200 rounded-lg p-6 space-y-4">
-                          <input
-                            type="text"
-                            placeholder="Project Name"
-                            value={proj.name}
-                            onChange={(e) =>
-                              updateSection(
-                                "projects",
-                                proj.id,
-                                "name",
-                                e.target.value
-                              )
-                            }
-                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                          />
-                          <input
-                            type="text"
-                            placeholder="Technologies (e.g., React, Node.js, MongoDB)"
-                            value={proj.technologies}
-                            onChange={(e) =>
-                              updateSection(
-                                "projects",
-                                proj.id,
-                                "technologies",
-                                e.target.value
-                              )
-                            }
-                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                          />
+                          <div className="grid md:grid-cols-2 gap-4">
+                            <input
+                              type="text"
+                              placeholder="Project Name *"
+                              value={proj.name}
+                              onChange={(e) => updateSection("projects", proj.id, "name", e.target.value)}
+                              className="md:col-span-2 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Tech Stack (e.g. React, Node.js, MongoDB)"
+                              value={proj.technologies}
+                              onChange={(e) => updateSection("projects", proj.id, "technologies", e.target.value)}
+                              className="md:col-span-2 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                            />
+                            <label className="text-sm text-gray-600">
+                              Start
+                              <input
+                                type="month"
+                                value={proj.startDate || ""}
+                                onChange={(e) => updateSection("projects", proj.id, "startDate", e.target.value)}
+                                className="mt-1 w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                              />
+                            </label>
+                            <label className="text-sm text-gray-600">
+                              End <span className="text-gray-400">(leave empty if ongoing)</span>
+                              <input
+                                type="month"
+                                min={proj.startDate || undefined}
+                                value={proj.endDate || ""}
+                                onChange={(e) => updateSection("projects", proj.id, "endDate", e.target.value)}
+                                className="mt-1 w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                              />
+                            </label>
+                            <input
+                              type="url"
+                              placeholder="Live Demo URL"
+                              value={proj.link || ""}
+                              onChange={(e) => updateSection("projects", proj.id, "link", e.target.value)}
+                              className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                            />
+                            <input
+                              type="url"
+                              placeholder="GitHub Repository URL"
+                              value={proj.github || ""}
+                              onChange={(e) => updateSection("projects", proj.id, "github", e.target.value)}
+                              className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
+                            />
+                          </div>
+                          <p className="text-xs text-gray-500 -mb-2">{BULLET_HINT}</p>
                           <textarea
-                            placeholder="Project Description"
+                            placeholder={"Built a job portal aggregating 700+ live listings from 5 APIs\nAdded real-time chat with Socket.io for 200+ users"}
                             value={proj.description}
-                            onChange={(e) =>
-                              updateSection(
-                                "projects",
-                                proj.id,
-                                "description",
-                                e.target.value
-                              )
-                            }
-                            rows="3"
-                            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
-                          />
-                          <input
-                            type="url"
-                            placeholder="Project Link (GitHub/Live)"
-                            value={proj.link}
-                            onChange={(e) =>
-                              updateSection(
-                                "projects",
-                                proj.id,
-                                "link",
-                                e.target.value
-                              )
-                            }
+                            onChange={(e) => updateSection("projects", proj.id, "description", e.target.value)}
+                            rows="4"
                             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"
                           />
                         </div>
                       ) : (
                         <div className="border-l-4 border-purple-500 pl-6">
-                          <h4 className="font-semibold text-gray-900 mb-1">
-                            {proj.name}
-                          </h4>
-                          <p className="text-sm text-blue-600 mb-2">
-                            {proj.technologies}
-                          </p>
-                          <p className="text-gray-600">{proj.description}</p>
-                          {proj.link && (
-                            <a
-                              href={proj.link}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-sm text-blue-600 hover:underline mt-2 inline-flex items-center gap-1"
-                            >
-                              View Project <ExternalLink size={14} />
-                            </a>
+                          <div className="flex justify-between items-start gap-4">
+                            <h4 className="font-semibold text-gray-900 mb-1">
+                              {proj.name}
+                            </h4>
+                            {(proj.startDate || proj.endDate) && (
+                              <span className="text-sm text-gray-600 whitespace-nowrap">
+                                {dateRange(proj.startDate, proj.endDate, Boolean(proj.startDate) && !proj.endDate)}
+                              </span>
+                            )}
+                          </div>
+                          {proj.technologies && (
+                            <p className="text-sm text-blue-600 mb-2">
+                              {proj.technologies}
+                            </p>
+                          )}
+                          <Bullets text={proj.description} />
+                          {(proj.link || proj.github) && (
+                            <div className="flex gap-4 mt-2">
+                              {proj.link && (
+                                <a
+                                  href={proj.link}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-sm text-blue-600 hover:underline inline-flex items-center gap-1"
+                                >
+                                  {/github\.com/i.test(proj.link) ? "Code" : "Live Demo"} <ExternalLink size={14} />
+                                </a>
+                              )}
+                              {proj.github && (
+                                <a
+                                  href={proj.github}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="text-sm text-blue-600 hover:underline inline-flex items-center gap-1"
+                                >
+                                  <Github size={14} /> Code
+                                </a>
+                              )}
+                            </div>
                           )}
                         </div>
                       )}

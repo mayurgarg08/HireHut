@@ -14,6 +14,9 @@ import Competitions from "./pages/Competitions";
 import Articles from "./pages/Articles";
 import OAuthSuccess from "./pages/OauthSuccess";
 import Notifications from "./pages/Notifications";
+import Studio from "./pages/Studio";
+import ArticleView from "./pages/ArticleView";
+import RoleRoute from "./components/RoleRoute";
 
 function App() {
   return (
@@ -62,6 +65,15 @@ function App() {
         <Route path="/articles" element={< Articles />} />
         <Route path="/auth-success" element={<OAuthSuccess />} />
         <Route path="/notifications" element={<Notifications />} />
+        <Route path="/articles/post/:id" element={<ArticleView />} />
+        <Route
+          path="/studio"
+          element={
+            <RoleRoute roles={["recruiter", "admin"]}>
+              <Studio />
+            </RoleRoute>
+          }
+        />
       </Routes>
     </BrowserRouter>
   );

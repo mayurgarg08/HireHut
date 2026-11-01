@@ -1,6 +1,8 @@
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { Search, User, Home, FileText, Users, Mail, Briefcase, BookOpen, Trophy, Newspaper, Bell } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
+import { LayoutDashboard } from "lucide-react";
+import { getStoredUser, isStaff } from "@/lib/auth";
 
 export default function Navbar({ setIsOpen, isOpen }) {
   const navigate = useNavigate();
@@ -24,6 +26,10 @@ export default function Navbar({ setIsOpen, isOpen }) {
     { name: "Resume", path: "/resume", icon: FileText, description: "Build your resume" },
     { name: "Notifications", path: "/notifications", icon: Bell, description: "View notifications" },
   ];
+  const staff = isStaff(getStoredUser());
+  if (staff) {
+    suggestions.unshift({ name: "Studio", path: "/studio", icon: LayoutDashboard, description: "Post and manage opportunities" });
+  }
 
   const filteredSuggestions = suggestions.filter(
     (item) =>
@@ -59,7 +65,7 @@ export default function Navbar({ setIsOpen, isOpen }) {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     window.location.href =
-      "https://accounts.google.com/Logout?continue=https://appengine.google.com/_ah/logout?continue=https://mayur-hirehut.netlify.app/login";
+      `https://accounts.google.com/Logout?continue=https://appengine.google.com/_ah/logout?continue=${window.location.origin}/login`;
     navigate("/login");
   };
 
@@ -193,6 +199,16 @@ export default function Navbar({ setIsOpen, isOpen }) {
 
           {token ? (
             <>
+              {/* {staff && (
+                <Link
+                  to="/studio"
+                  className="hidden lg:flex items-center gap-2 px-5 py-2 text-sm font-semibold rounded-full
+                  bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md hover:shadow-lg hover:scale-[1.03] transition"
+                >
+                  <LayoutDashboard className="w-4 h-4" />
+                  Studio
+                </Link>
+              )} */}
               <Link
                 to="/profile"
                 className="flex items-center gap-2 px-5 py-2 text-sm font-medium rounded-full 

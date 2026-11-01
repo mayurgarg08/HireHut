@@ -19,8 +19,9 @@ import TopNav from "../components/TopNav";
 import SideNav from "../components/SideNav";
 import axiosInstance from "../api/axios";
 import { Toaster, toast } from "react-hot-toast";
+import { API_ORIGIN } from "@/lib/config";
 
-const SOCKET_URL = import.meta.env.VITE_API_URL || "https://hirehut.onrender.com";
+const SOCKET_URL = API_ORIGIN;
 
 const ChatPage = () => {
   const { userId } = useParams();

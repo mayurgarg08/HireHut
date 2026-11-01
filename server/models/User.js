@@ -34,6 +34,19 @@ const userSchema = new mongoose.Schema(
       sparse: true,
     },
 
+    role: {
+      type: String,
+      enum: ["user", "recruiter", "admin"],
+      default: "user",
+    },
+
+    // Company / organisation a recruiter posts on behalf of
+    organization: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+
     profilePicture: {
       type: String,
       default:
@@ -122,6 +135,26 @@ const userSchema = new mongoose.Schema(
         cgpa: String,
       },
     },
+
+    // Work history, LinkedIn style. Dates are "YYYY-MM"; endDate is empty while `current` is true.
+    experience: [
+      {
+        title: { type: String, required: true, trim: true, maxlength: 100 },
+        company: { type: String, required: true, trim: true, maxlength: 100 },
+        employmentType: {
+          type: String,
+          enum: ["Full-time", "Part-time", "Internship", "Freelance", "Contract", "Apprenticeship", "Self-employed", ""],
+          default: "",
+        },
+        location: { type: String, trim: true, maxlength: 100, default: "" },
+        workMode: { type: String, enum: ["On-site", "Hybrid", "Remote", ""], default: "" },
+        startDate: { type: String, required: true, match: /^\d{4}-\d{2}$/ },
+        endDate: { type: String, match: /^(\d{4}-\d{2})?$/, default: "" },
+        current: { type: Boolean, default: false },
+        description: { type: String, trim: true, maxlength: 2000, default: "" },
+        skills: [{ type: String, trim: true, maxlength: 40 }],
+      },
+    ],
 
     certifications: [
       {

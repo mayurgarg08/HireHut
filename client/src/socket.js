@@ -1,6 +1,7 @@
 import { io } from "socket.io-client";
+import { API_ORIGIN } from "@/lib/config";
 
-const SOCKET_URL = import.meta.env.VITE_API_URL || "https://hirehut.onrender.com";
+const SOCKET_URL = API_ORIGIN;
 
 // Create socket instance
 export const socket = io(SOCKET_URL, {

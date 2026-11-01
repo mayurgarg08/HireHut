@@ -1,11 +1,17 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { motion, AnimatePresence } from "framer-motion";
+import AccountTypePicker from "../components/AccountTypePicker";
+import { homeFor } from "@/lib/auth";
+import { API_URL } from "@/lib/config";
 
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [role, setRole] = useState("user");
+  const [adminCode, setAdminCode] = useState("");
   const [searchParams] = useSearchParams();
 
   const navigate = useNavigate();
@@ -13,7 +19,9 @@ export default function Login() {
   useEffect(() => {
     const oauthError = searchParams.get("error");
     if (oauthError) {
-      if (oauthError === "google_auth_failed") {
+      if (oauthError === "admin_password_required") {
+        setError("Admin accounts must log in with email, password and the admin access code.");
+      } else if (oauthError === "google_auth_failed") {
         setError("Google authentication failed. Please try again.");
       } else if (oauthError === "no_user_data") {
         setError("Failed to retrieve user data. Please try again.");
@@ -28,13 +36,15 @@ export default function Login() {
     e.preventDefault();
     setError("");
     try {
-      const { data } = await axios.post("https://hirehut.onrender.com/api/users/login", {
+      const { data } = await axios.post(`${API_URL}/users/login`, {
         email,
         password,
+        role,
+        adminCode: role === "admin" ? adminCode : undefined,
       });
       localStorage.setItem("token", data.token);
       localStorage.setItem("user", JSON.stringify(data.user));
-      navigate("/");
+      navigate(homeFor(data.user));
     } catch (err) {
       setError(err.response?.data?.message || "Login failed!");
     }
@@ -42,12 +52,12 @@ export default function Login() {
 
   const handleGoogleLogin = () => {
     setError("");
-    window.location.href = "https://hirehut.onrender.com/api/auth/google";
+    window.location.href = `${API_URL}/auth/google`;
   };
 
   const handleLinkedInLogin = () => {
     setError("");
-    window.location.href = "https://hirehut.onrender.com/api/auth/linkedin?force=true";
+    window.location.href = `${API_URL}/auth/linkedin?force=true`;
   };
 
   return (
@@ -99,6 +109,8 @@ export default function Login() {
               Welcome Back 👋
             </h2>
 
+            <AccountTypePicker value={role} onChange={setRole} />
+
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">
               <input
                 type="email"
@@ -116,6 +128,23 @@ export default function Login() {
                 required
                 className="p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
+
+              <AnimatePresence initial={false}>
+                {role === "admin" && (
+                  <motion.input
+                    key="code"
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    type="password"
+                    placeholder="Admin access code"
+                    value={adminCode}
+                    onChange={(e) => setAdminCode(e.target.value)}
+                    required
+                    className="p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                )}
+              </AnimatePresence>
 
               <div className="flex items-center px-1">
                 <input
@@ -155,38 +184,60 @@ export default function Login() {
               )}
             </form>
 
-            {/* Divider */}
-            <div className="flex items-center my-4">
-              <hr className="flex-grow border-gray-300" />
-              <span className="px-3 text-gray-500 text-sm">
-                or continue with
-              </span>
-              <hr className="flex-grow border-gray-300" />
-            </div>
+            {/* Social login only works for job seeker accounts, so other account types get a note instead */}
+            <AnimatePresence initial={false} mode="wait">
+              {role !== "user" ? (
+                <motion.p
+                  key="social-note"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="mt-4 overflow-hidden text-center text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2"
+                >
+                  Google/LinkedIn login is only available for job seeker accounts. Use your email and password to log in as {role === "admin" ? "an admin" : "a recruiter"}.
+                </motion.p>
+              ) : (
+                <motion.div
+                  key="social"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="overflow-hidden"
+                >
+              <div className="flex items-center my-4">
+                <hr className="flex-grow border-gray-300" />
+                <span className="px-3 text-gray-500 text-sm">
+                  or continue with
+                </span>
+                <hr className="flex-grow border-gray-300" />
+              </div>
 
-            {/* Social Login */}
-            <div className="flex flex-col gap-3">
-              <button
-                onClick={handleGoogleLogin}
-                className="flex items-center justify-center gap-2 border border-gray-300 py-2 rounded-lg hover:bg-gray-50 transition"
-              >
-                <img
-                  src="https://img.icons8.com/color/24/google-logo.png"
-                  alt="Google"
-                />
-                Google
-              </button>
-              <button
-                onClick={handleLinkedInLogin}
-                className="flex items-center justify-center gap-2 border border-gray-300 py-2 rounded-lg hover:bg-gray-50 transition"
-              >
-                <img
-                  src="https://img.icons8.com/color/24/linkedin.png"
-                  alt="LinkedIn"
-                />
-                LinkedIn
-              </button>
-            </div>
+              {/* Social Login */}
+              <div className="flex flex-col gap-3">
+                <button
+                  onClick={handleGoogleLogin}
+                  className="flex items-center justify-center gap-2 border border-gray-300 py-2 rounded-lg hover:bg-gray-50 transition"
+                >
+                  <img
+                    src="https://img.icons8.com/color/24/google-logo.png"
+                    alt="Google"
+                  />
+                  Google
+                </button>
+                <button
+                  onClick={handleLinkedInLogin}
+                  className="flex items-center justify-center gap-2 border border-gray-300 py-2 rounded-lg hover:bg-gray-50 transition"
+                >
+                  <img
+                    src="https://img.icons8.com/color/24/linkedin.png"
+                    alt="LinkedIn"
+                  />
+                  LinkedIn
+                </button>
+              </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             <p className="mt-4 text-center text-gray-600">
               New here?{" "}

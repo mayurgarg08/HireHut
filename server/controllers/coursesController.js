@@ -1,4 +1,5 @@
 import axios from "axios";
+import { getPostedContent } from "../services/postedContent.js";
 
 let coursesCache = null;
 let cacheTime = 0;
@@ -29,12 +30,13 @@ const findLogo = (platform) => {
 };
 
 export const getCourses = async (req, res) => {
+  const posted = await getPostedContent("course");
   try {
     const now = Date.now();
 
     if (coursesCache && now - cacheTime < CACHE_DURATION) {
       console.log("✔ Serving Courses from CACHE");
-      return res.json(coursesCache);
+      return res.json([...posted, ...coursesCache]);
     }
 
     const options = {
@@ -58,7 +60,7 @@ export const getCourses = async (req, res) => {
     cacheTime = now;
 
     console.log("✔ Fetched Courses from API & Cached");
-    return res.json(coursesWithLogos);
+    return res.json([...posted, ...coursesWithLogos]);
   } catch (error) {
     console.error("❌ Courses API failed:", error.message);
 
@@ -84,6 +86,6 @@ export const getCourses = async (req, res) => {
       logo: findLogo(course.platform),
     }));
 
-    return res.json(fallbackWithLogos);
+    return res.json([...posted, ...fallbackWithLogos]);
   }
 };

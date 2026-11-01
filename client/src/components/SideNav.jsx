@@ -6,8 +6,11 @@ import {
   Mail,
   User,
   LogOutIcon,
+  LayoutDashboard,
 } from "lucide-react";
+import { getStoredUser, isStaff } from "@/lib/auth";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { API_URL } from "@/lib/config";
 
 export default function Sidebar({ isOpen }) {
   const location = useLocation();
@@ -15,11 +18,12 @@ export default function Sidebar({ isOpen }) {
 
   const handleLogout = async () => {
     try {
-      await fetch("https://hirehut.onrender.com/api/auth/logout", {
+      await fetch(`${API_URL}/auth/logout`, {
         method: "POST",
         credentials: "include",
       });
       localStorage.removeItem("token");
+      localStorage.removeItem("user");
       navigate("/login");
     } catch (error) {
       console.error("Logout failed:", error);
@@ -34,6 +38,16 @@ export default function Sidebar({ isOpen }) {
     { name: "Your Profile", icon: User, path: "/profile" },
     { name: "Notifications", icon: Bell, path: "/notifications" },
   ];
+
+  const user = getStoredUser();
+  if (isStaff(user)) {
+    menuItems.unshift({
+      name: user.role === "admin" ? "Admin Console" : "Recruiter Studio",
+      icon: LayoutDashboard,
+      path: "/studio",
+      highlight: true,
+    });
+  }
 
   return (
     <div
@@ -61,6 +75,8 @@ export default function Sidebar({ isOpen }) {
               className={`flex items-center gap-3 px-4 py-3 text-base font-medium transition-colors ${
                 isActive
                   ? "bg-blue-100 text-blue-600 border-r-4 border-blue-600"
+                  : item.highlight
+                  ? "text-indigo-700 bg-gradient-to-r from-indigo-50 to-purple-50 hover:from-indigo-100 hover:to-purple-100"
                   : "text-gray-700 hover:bg-gray-100 hover:text-blue-600"
               }`}
             >

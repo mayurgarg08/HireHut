@@ -3,15 +3,36 @@ import jwt from "jsonwebtoken";
 import User from "../models/User.js";
 import Message from "../models/Message.js";
 import Connection from "../models/Connection.js";
+import Post from "../models/Post.js";
+import Media from "../models/Media.js";
+import { saveMedia, deleteMediaByUrl } from "../services/media.js";
 
 const generateToken = (id) => {
   return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: "1h" });
 };
 
 export const registerUser = async (req, res) => {
-  const { name, email, password } = req.body;
+  const { name, email, password, role = "user", organization, adminCode } = req.body;
 
   try {
+    if (!["user", "recruiter", "admin"].includes(role)) {
+      return res.status(400).json({ message: "Invalid account type" });
+    }
+
+    if (role === "recruiter" && !organization?.trim()) {
+      return res
+        .status(400)
+        .json({ message: "Company / organization name is required for recruiters" });
+    }
+
+    // Admin accounts need the secret code from the server environment.
+    // If ADMIN_SIGNUP_CODE is not set, admin signup is disabled entirely.
+    if (role === "admin") {
+      if (!process.env.ADMIN_SIGNUP_CODE || adminCode !== process.env.ADMIN_SIGNUP_CODE) {
+        return res.status(403).json({ message: "Invalid admin access code" });
+      }
+    }
+
     const userExists = await User.findOne({ email });
     if (userExists) {
       return res.status(400).json({ message: "User already exists" });
@@ -24,13 +45,28 @@ export const registerUser = async (req, res) => {
       name,
       email,
       password: hashedPassword,
+      role,
+      organization: organization?.trim() || "",
+      tagline: role === "recruiter" ? "Recruiter" : role === "admin" ? "Admin" : undefined,
+    });
+
+    const token = jwt.sign({ id: newUser._id.toString() }, process.env.JWT_SECRET, {
+      expiresIn: "7d",
     });
 
     res.status(201).json({
       _id: newUser._id,
       name: newUser.name,
       email: newUser.email,
-      token: generateToken(newUser._id),
+      role: newUser.role,
+      token,
+      user: {
+        _id: newUser._id,
+        name: newUser.name,
+        email: newUser.email,
+        role: newUser.role,
+        organization: newUser.organization,
+      },
     });
   } catch (error) {
     res.status(500).json({ message: error.message || "Server error" });
@@ -38,7 +74,7 @@ export const registerUser = async (req, res) => {
 };
 
 export const loginUser = async (req, res) => {
-  const { email, password } = req.body;
+  const { email, password, role, adminCode } = req.body;
 
   try {
     const user = await User.findOne({ email });
@@ -58,6 +94,22 @@ export const loginUser = async (req, res) => {
       return res.status(400).json({ message: "Invalid credentials" });
     }
 
+    // Accounts created before roles existed have no role field
+    const accountRole = user.role || "user";
+    const ROLE_LABELS = { user: "Job Seeker", recruiter: "Recruiter", admin: "Admin" };
+    if (role && role !== accountRole) {
+      return res.status(403).json({
+        message: `This account is registered as a ${ROLE_LABELS[accountRole]}. Select "${ROLE_LABELS[accountRole]}" to log in.`,
+      });
+    }
+
+    // Admins always need the access code, whichever client is calling
+    if (accountRole === "admin") {
+      if (!process.env.ADMIN_SIGNUP_CODE || adminCode !== process.env.ADMIN_SIGNUP_CODE) {
+        return res.status(403).json({ message: "Invalid admin access code" });
+      }
+    }
+
     const token = jwt.sign(
       { id: user._id.toString() },
       process.env.JWT_SECRET,
@@ -71,6 +123,8 @@ export const loginUser = async (req, res) => {
         _id: user._id,
         name: user.name,
         email: user.email,
+        role: user.role,
+        organization: user.organization,
       },
     });
   } catch (error) {
@@ -191,6 +245,7 @@ export const updateProfile = async (req, res) => {
     delete updates.blockedUsers;
     delete updates.mutedConversations;
     delete updates._id;
+    delete updates.role;
 
     const updatedUser = await User.findByIdAndUpdate(
       userId,
@@ -321,13 +376,15 @@ export const uploadProfilePicture = async (req, res) => {
       return res.status(400).json({ message: "No file uploaded" });
     }
 
-   const imageUrl = `${process.env.SERVER_URL}/uploads/profile/${req.file.filename}`;
+    const previous = req.user.profilePicture;
+    const imageUrl = await saveMedia(req, "profile");
 
     const updatedUser = await User.findByIdAndUpdate(
       req.user._id, 
       { profilePicture: imageUrl },
       { new: true, runValidators: true }
     ).select("-password");
+    await deleteMediaByUrl(previous, req.user._id);
 
     res.status(200).json({
       success: true,
@@ -346,13 +403,15 @@ export const uploadBanner = async (req, res) => {
     const file = req.file;
     if (!file) return res.status(400).json({ message: "No file uploaded" });
 
-    const imageUrl = `${process.env.SERVER_URL}/uploads/banners/${file.filename}`;
+    const previous = req.user.bannerImage;
+    const imageUrl = await saveMedia(req, "banner");
 
     const updatedUser = await User.findByIdAndUpdate(
       req.user._id, 
       { bannerImage: imageUrl },
       { new: true, runValidators: true }
     ).select("-password");
+    await deleteMediaByUrl(previous, req.user._id);
 
     res.json({ 
       success: true, 
@@ -394,7 +453,7 @@ export const uploadCertification = async (req, res) => {
     }
 
     // Create URL for the uploaded certification
-   const certUrl = `${process.env.SERVER_URL}/uploads/certifications/${req.file.filename}`;
+    const certUrl = await saveMedia(req, "certification");
 
     res.json({
       success: true,
@@ -432,7 +491,11 @@ export const deleteAccount = async (req, res) => {
       },
     );
 
-    // 4. Finally delete the user profile
+    // 4. Remove anything the user posted as a recruiter/admin, and their uploaded files
+    await Post.deleteMany({ postedBy: userId });
+    await Media.deleteMany({ owner: userId });
+
+    // 5. Finally delete the user profile
     await User.findByIdAndDelete(userId);
 
     return res

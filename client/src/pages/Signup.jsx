@@ -1,12 +1,19 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { motion, AnimatePresence } from "framer-motion";
+import { homeFor } from "@/lib/auth";
+import { API_URL } from "@/lib/config";
+import AccountTypePicker from "../components/AccountTypePicker";
 
 export default function Signup() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [role, setRole] = useState("user");
+  const [organization, setOrganization] = useState("");
+  const [adminCode, setAdminCode] = useState("");
   const [searchParams] = useSearchParams();
 
   const navigate = useNavigate();
@@ -28,19 +35,23 @@ export default function Signup() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError(""); // Clear any previous errors
+    setError(""); 
 
     try {
       const { data } = await axios.post(
-        "https://hirehut.onrender.com/api/users/register",
+        `${API_URL}/users/register`,
         {
           name,
           email,
           password,
+          role,
+          organization: role !== "user" ? organization : undefined,
+          adminCode: role === "admin" ? adminCode : undefined,
         },
       );
       localStorage.setItem("token", data.token);
-      navigate("/");
+      localStorage.setItem("user", JSON.stringify(data.user));
+      navigate(homeFor(data.user));
     } catch (err) {
       setError(err.response?.data?.message || "Signup failed!");
     }
@@ -48,18 +59,18 @@ export default function Signup() {
 
   const handleGoogleLogin = () => {
     setError("");
-    window.location.href = `https://hirehut.onrender.com/api/auth/google`;
+    window.location.href = `${API_URL}/auth/google`;
   };
 
   const handleLinkedInLogin = () => {
     setError("");
-    window.location.href = `https://hirehut.onrender.com/api/auth/linkedin`;
+    window.location.href = `${API_URL}/auth/linkedin`;
   };
 
   return (
-    <div className="flex justify-center items-center h-screen bg-gray-50">
+    <div className="flex justify-center items-center min-h-screen py-6 bg-gray-50">
       <div
-        className="flex w-[950px] h-[700px] bg-white p-2 shadow-2xl rounded-2xl overflow-hidden"
+        className="flex w-[950px] min-h-[700px] bg-white p-2 shadow-2xl rounded-2xl overflow-hidden"
         style={{ borderBottomLeftRadius: "80px" }}
       >
         <div
@@ -99,6 +110,8 @@ export default function Signup() {
               Create your Account
             </h2>
 
+            <AccountTypePicker value={role} onChange={setRole} />
+
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">
               <input
                 type="text"
@@ -124,6 +137,37 @@ export default function Signup() {
                 required
                 className="p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
+
+              <AnimatePresence initial={false}>
+                {role !== "user" && (
+                  <motion.input
+                    key="org"
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    type="text"
+                    placeholder={role === "recruiter" ? "Company / organization name" : "Organization (optional)"}
+                    value={organization}
+                    onChange={(e) => setOrganization(e.target.value)}
+                    required={role === "recruiter"}
+                    className="p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                )}
+                {role === "admin" && (
+                  <motion.input
+                    key="code"
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    type="password"
+                    placeholder="Admin access code"
+                    value={adminCode}
+                    onChange={(e) => setAdminCode(e.target.value)}
+                    required
+                    className="p-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                )}
+              </AnimatePresence>
 
               <div className="flex items-center px-1">
                 <input
@@ -181,6 +225,26 @@ export default function Signup() {
               )}
             </form>
 
+            {/* Social sign-up only creates job seeker accounts, so other account types get a note instead */}
+            <AnimatePresence initial={false} mode="wait">
+            {role !== "user" ? (
+            <motion.p
+              key="social-note"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="mt-4 overflow-hidden text-center text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2"
+            >
+              Google/LinkedIn sign-up is only available for job seeker accounts. Use the form above to create your {role} account.
+            </motion.p>
+            ) : (
+            <motion.div
+              key="social"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="overflow-hidden"
+            >
             <div className="flex items-center my-4">
               <hr className="flex-grow border-gray-300" />
               <span className="px-3 text-gray-500 text-sm">
@@ -211,6 +275,9 @@ export default function Signup() {
                 LinkedIn
               </button>
             </div>
+            </motion.div>
+            )}
+            </AnimatePresence>
 
             <p className="mt-4 text-center text-gray-600">
               Already have an account?{" "}

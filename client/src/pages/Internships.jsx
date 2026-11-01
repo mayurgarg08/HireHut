@@ -15,6 +15,13 @@ import {
 import TopNav from "../components/TopNav";
 import SideNav from "../components/SideNav";
 import axiosInstance from "../api/axios";
+import { trackPostClick } from "@/lib/auth";
+import HireHutBadge from "../components/HireHutBadge";
+import RegionTabs, { regionOf } from "../components/RegionTabs";
+
+const CITY_ALIASES = { Bangalore: ["bangalore", "bengaluru"], Delhi: ["delhi", "noida", "gurgaon", "gurugram"] };
+const matchesCity = (location, city) =>
+  (CITY_ALIASES[city] || [city.toLowerCase()]).some((c) => (location || "").toLowerCase().includes(c));
 
 export default function InternshipsPage() {
   const [isOpen, setIsOpen] = useState(false);
@@ -30,6 +37,7 @@ export default function InternshipsPage() {
   const [locationQuery, setLocationQuery] = useState("");
   const [visibleCount, setVisibleCount] = useState(15);
   const [loading, setLoading] = useState(true);
+  const [region, setRegion] = useState("All");
   const [allInternships, setAllInternships] = useState([]);
 
   const toggleBookmark = (id) => {
@@ -81,6 +89,7 @@ export default function InternshipsPage() {
   };
 
   const handleApply = async (internship) => {
+    trackPostClick(internship);
     if (internship.applyUrl && internship.applyUrl !== "#") {
       window.open(internship.applyUrl, "_blank");
     }
@@ -97,8 +106,19 @@ export default function InternshipsPage() {
     }
   };
 
+  const regionCounts = useMemo(
+    () => ({
+      All: allInternships.length,
+      India: allInternships.filter((i) => i.region === "India").length,
+      International: allInternships.filter((i) => i.region === "International").length,
+    }),
+    [allInternships]
+  );
+
   const filteredInternships = useMemo(() => {
     return allInternships.filter((internship) => {
+      if (region !== "All" && internship.region !== region) return false;
+
       // Search query filter
       if (
         searchQuery &&
@@ -130,7 +150,7 @@ export default function InternshipsPage() {
       // Location checkbox filter
       if (
         selectedFilters.location.length > 0 &&
-        !selectedFilters.location.includes(internship.location)
+        !selectedFilters.location.some((city) => matchesCity(internship.location, city))
       ) {
         return false;
       }
@@ -187,7 +207,7 @@ export default function InternshipsPage() {
 
       return true;
     });
-  }, [allInternships, searchQuery, locationQuery, selectedFilters]);
+  }, [allInternships, searchQuery, locationQuery, selectedFilters, region]);
 
   const activeFiltersCount =
     selectedFilters.location.length +
@@ -202,7 +222,7 @@ export default function InternshipsPage() {
       try {
         const res = await axiosInstance.get("/internships");
         if (res.data && res.data.success) {
-          setAllInternships(res.data.data);
+          setAllInternships(res.data.data.map((i) => ({ ...i, region: regionOf(i, i.location) })));
         } else {
           console.warn("Unexpected data format", res.data);
           setAllInternships([]);
@@ -265,6 +285,9 @@ export default function InternshipsPage() {
                 <button className="px-6 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl font-semibold hover:shadow-lg transition-all duration-300">
                   Search
                 </button>
+              </div>
+              <div className="mt-4 flex justify-center">
+                <RegionTabs id="internships" value={region} onChange={setRegion} counts={regionCounts} />
               </div>
             </div>
           </div>
@@ -618,8 +641,9 @@ export default function InternshipsPage() {
                                       {internship.role}
                                     </h4>
 
-                                    <p className="text-sm font-medium text-gray-700">
-                                      {internship.company}
+                                    <p className="text-sm font-medium text-gray-700 flex items-center gap-1.5">
+                                      <span className="truncate">{internship.company}</span>
+                                      {internship.isPosted && <HireHutBadge />}
                                     </p>
 
                                     <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-gray-600">
@@ -672,24 +696,38 @@ export default function InternshipsPage() {
                                 {/* Stipend & Stats */}
                                 <div className="flex items-center gap-4">
                                   <div>
-                                    <div className="text-lg font-bold text-gray-800">
-                                      ₹{(internship.stipend / 1000).toFixed(0)}K
+                                    <div className={`${internship.stipend || internship.stipendText ? "text-lg" : "text-sm"} font-bold text-gray-800`}>
+                                      {internship.stipend
+                                        ? `₹${(internship.stipend / 1000).toFixed(0)}K`
+                                        : internship.stipendText || "Not disclosed"}
                                     </div>
                                     <div className="text-xs text-gray-500">
-                                      /month
+                                      {internship.stipend ? "/month" : "Stipend"}
                                     </div>
                                   </div>
 
-                                  <div className="h-6 w-px bg-gray-300"></div>
-
-                                  <div>
-                                    <div className="text-xs font-semibold text-gray-700">
-                                      {internship.applicants} applied
-                                    </div>
-                                    <div className="text-xs text-gray-500">
-                                      {internship.openings} openings
-                                    </div>
-                                  </div>
+                                  {/* Only HireHut posts have real applicant/opening counts */}
+                                  {internship.openings != null ? (
+                                    <>
+                                      <div className="h-6 w-px bg-gray-300"></div>
+                                      <div>
+                                        <div className="text-xs font-semibold text-gray-700">
+                                          {internship.applicants} applied
+                                        </div>
+                                        <div className="text-xs text-gray-500">
+                                          {internship.openings} openings
+                                        </div>
+                                      </div>
+                                    </>
+                                  ) : (
+                                    internship.source && (
+                                      <div className="text-[11px] text-gray-400 leading-tight">
+                                        via {internship.source}
+                                        <br />
+                                        {new Date(internship.postedDate).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+                                      </div>
+                                    )
+                                  )}
                                 </div>
 
                                 {/* APPLY BUTTON */}

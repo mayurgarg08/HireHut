@@ -26,7 +26,7 @@ import TopNav from "../components/TopNav";
 import SideNav from "../components/SideNav";
 import axiosInstance from "../api/axios";
 import { useNavigate } from "react-router-dom";
-import html2pdf from "html2pdf.js";
+import ExperienceSection from "../components/profile/ExperienceSection";
 
 const MyProfile = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -45,6 +45,9 @@ const MyProfile = () => {
 
   const fileInputRef = useRef(null);
   const bannerInputRef = useRef(null);
+  // URLs that failed to load (e.g. files lost from the server); show the placeholder instead
+  const [brokenImages, setBrokenImages] = useState({});
+  const markBroken = (url) => setBrokenImages((b) => ({ ...b, [url]: true }));
   const certInputRef = useRef(null);
   const navigate = useNavigate();
 
@@ -298,60 +301,26 @@ const MyProfile = () => {
     }
   };
 
+  // Downloads the saved resume as a real-text PDF rendered by the server (same as the Resume page)
   const handleDirectDownload = async () => {
-    if (!resumeData) {
+    if (!resumeData?._id) {
       alert("No resume found. Please create one first.");
       return;
     }
-
-    const resumeHTML = generateProfessionalResume(resumeData);
-    const wrapper = document.createElement("div");
-    wrapper.style.position = "fixed";
-    wrapper.style.left = "0";
-    wrapper.style.top = "0";
-    wrapper.style.zIndex = "99999";
-    wrapper.style.width = "8.5in";
-    wrapper.style.background = "#fff";
-    wrapper.style.padding = "0.5in";
-
-    const style = document.createElement("style");
-    style.innerHTML = `* { margin: 0; padding: 0; box-sizing: border-box; }`;
-    wrapper.appendChild(style);
-
-    const content = document.createElement("div");
-    content.innerHTML = resumeHTML;
-    wrapper.appendChild(content);
-
-    document.body.appendChild(wrapper);
-    await new Promise((r) => setTimeout(r, 300));
-
-    const filename = `${profileData.name || "resume"}_resume.pdf`;
-    const opt = {
-      margin: [0.5, 0.5, 0.5, 0.5],
-      filename,
-      image: { type: "jpeg", quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true, logging: false },
-      jsPDF: { unit: "in", format: "letter", orientation: "portrait" },
-    };
-
     try {
-      await html2pdf().set(opt).from(content).save();
+      const res = await axiosInstance.get(`/resume/download/${resumeData._id}`, { responseType: "blob" });
+      const url = URL.createObjectURL(new Blob([res.data], { type: "application/pdf" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${(profileData.name || "resume").trim().replace(/\s+/g, "_").toLowerCase()}_resume.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
-      console.error("PDF generation error:", err);
+      console.error("PDF download error:", err);
       alert("❌ Failed to generate PDF");
-    } finally {
-      wrapper.remove();
     }
-  };
-
-  const generateProfessionalResume = (resume) => {
-    const { personalInfo } = resume;
-    return `<div style="max-width: 8.5in; margin: 0 auto; font-family: Arial;">
-      <div style="text-align: center; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 20px;">
-        <h1 style="font-size: 24pt; font-weight: bold;">${personalInfo?.fullName || "Your Name"}</h1>
-        <p>${personalInfo?.email || ""} | ${personalInfo?.phone || ""}</p>
-      </div>
-    </div>`;
   };
 
   const fetchProfile = async () => {
@@ -399,12 +368,13 @@ const MyProfile = () => {
           <div className="bg-white rounded-xl shadow-md overflow-hidden border border-gray-200">
             {/* Banner Section - Reduced Height */}
             <div className="relative h-52">
-              {profileData?.bannerImage ? (
+              {profileData?.bannerImage && !brokenImages[profileData.bannerImage] ? (
                 <>
                   <img
                     src={profileData.bannerImage}
                     alt="Banner"
                     className="w-full h-full object-cover"
+                    onError={() => markBroken(profileData.bannerImage)}
                   />
                   <button
                     onClick={() => bannerInputRef.current?.click()}
@@ -439,11 +409,12 @@ const MyProfile = () => {
                 {/* Profile Picture - 75% overlapping banner */}
                 <div className="relative flex-shrink-0 -mt-16">
                   <div className="w-40 h-40 rounded-full bg-white border-4 border-white shadow-xl overflow-hidden">
-                    {profileData?.profilePicture ? (
+                    {profileData?.profilePicture && !brokenImages[profileData.profilePicture] ? (
                       <img
                         src={profileData.profilePicture}
                         alt="Profile"
                         className="w-full h-full object-cover"
+                        onError={() => markBroken(profileData.profilePicture)}
                       />
                     ) : (
                       <div className="w-full h-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white text-4xl font-bold">
@@ -652,6 +623,12 @@ const MyProfile = () => {
               </p>
             )}
           </div>
+
+          {/* Experience Section */}
+          <ExperienceSection
+            experience={profileData.experience || []}
+            onSaved={(data) => setProfileData((prev) => ({ ...prev, ...data }))}
+          />
 
           {/* Education Section */}
           <div className="bg-white rounded-xl shadow-md p-6 border border-gray-200">

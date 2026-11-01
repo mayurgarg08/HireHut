@@ -18,6 +18,14 @@ import {
 import TopNav from "../components/TopNav";
 import SideNav from "../components/SideNav";
 import axiosInstance from "../api/axios";
+import { trackPostClick } from "@/lib/auth";
+import { formatLPA } from "../components/studio/postTypes";
+import HireHutBadge from "../components/HireHutBadge";
+import RegionTabs, { regionOf } from "../components/RegionTabs";
+
+const CITY_ALIASES = { Bangalore: ["bangalore", "bengaluru"], Delhi: ["delhi", "noida", "gurgaon", "gurugram"] };
+const matchesCity = (location, city) =>
+  (CITY_ALIASES[city] || [city.toLowerCase()]).some((c) => (location || "").toLowerCase().includes(c));
 
 export default function JobsPage() {
   const [isOpen, setIsOpen] = useState(false);
@@ -33,6 +41,7 @@ export default function JobsPage() {
   const [bookmarked, setBookmarked] = useState([]);
   const [visibleCount, setVisibleCount] = useState(15);
   const [loading, setLoading] = useState(false);
+  const [region, setRegion] = useState("All");
   const [allJobs, setAllJobs] = useState([]);
 
   const categories = [
@@ -84,8 +93,19 @@ export default function JobsPage() {
   };
 
   const realDomainRegex = /\.[a-z]{2,}$/;
+  const regionCounts = useMemo(
+    () => ({
+      All: allJobs.length,
+      India: allJobs.filter((j) => j.region === "India").length,
+      International: allJobs.filter((j) => j.region === "International").length,
+    }),
+    [allJobs]
+  );
+
   const filteredJobs = useMemo(() => {
     return allJobs.filter((job) => {
+      if (region !== "All" && job.region !== region) return false;
+
       const title = job.title || "";
       const company = job.company || job.company_name || "";
       const tags = job.tags || [];
@@ -118,7 +138,7 @@ export default function JobsPage() {
       }
 
       if (selectedFilters.location.length > 0) {
-        if (!selectedFilters.location.includes(location)) {
+        if (!selectedFilters.location.some((city) => matchesCity(location, city))) {
           return false;
         }
       }
@@ -153,10 +173,10 @@ export default function JobsPage() {
         if (!hasExperience) return false;
       }
 
-      if (selectedFilters.salary.length > 0 && salary) {
-        const salaryNum = parseInt(
-          salary?.split("-")[0]?.replace(/[^0-9]/g, "")
-        );
+      if (selectedFilters.salary.length > 0) {
+        // Only Indian annual salaries can be bucketed into LPA ranges
+        const salaryNum = job.salaryLPA;
+        if (salaryNum == null) return false;
 
         const hasSalary = selectedFilters.salary.some((sal) => {
           if (sal === "₹0-10 LPA" && salaryNum <= 10) return true;
@@ -173,7 +193,7 @@ export default function JobsPage() {
 
       return true;
     });
-  }, [allJobs, searchQuery, locationQuery, selectedFilters]);
+  }, [allJobs, searchQuery, locationQuery, selectedFilters, region]);
 
   useEffect(() => {
     const fetchJobs = async () => {
@@ -220,10 +240,13 @@ export default function JobsPage() {
               : "Exciting job opportunity!",
 
             // Salary
-            salary:
-              job.minSalary && job.maxSalary
-                ? `₹${(job.maxSalary / 100000).toFixed(1)}K`
-                : "Not Disclosed",
+            salary: job.isPosted
+              ? formatLPA(job.minSalary, job.maxSalary)
+              : job.salaryText || "Not Disclosed",
+            salaryLPA:
+              (job.currency || "INR") === "INR" && (job.minSalary || job.maxSalary)
+                ? (job.minSalary || job.maxSalary) / 100000
+                : null,
 
             // Tags
             tags: Array.isArray(job.categories)
@@ -231,18 +254,27 @@ export default function JobsPage() {
               : [],
 
             // Experience from seniority
-            experience:
-              job.seniority?.[0] === "Senior"
+            experience: job.experience
+              ? job.experience
+              : job.seniority?.[0] === "Senior"
                 ? "3-5 years"
                 : job.seniority?.[0] === "Mid"
                 ? "2-4 years"
-                : "1-3 years",
+                : job.seniority?.[0] === "Entry"
+                ? "0-2 years"
+                : "Not specified",
 
             verified: true,
-            trending: Math.random() > 0.7,
+            // Ribbon only for featured HireHut posts, never randomly
+            trending: Boolean(job.isPosted && job.featured),
             postedTime: calculatePostedTime(job.pubDate),
-            applicants: Math.floor(Math.random() * 300) + 50,
-            openings: Math.floor(Math.random() * 5) + 1,
+            applicants: job.isPosted ? job.clicks || 0 : null,
+            openings: job.isPosted ? job.openings || 1 : null,
+            source: job.isPosted ? "HireHut" : job.source,
+            region: regionOf(job, Array.isArray(job.locationRestrictions) ? job.locationRestrictions[0] : job.location),
+            category: job.category,
+            isPosted: job.isPosted,
+            postId: job.postId,
 
             applyUrl: job.applicationLink || "#",
           };
@@ -297,6 +329,7 @@ export default function JobsPage() {
   }, []);
 
   const handleApply = async (job) => {
+    trackPostClick(job);
     if (job.applyUrl && job.applyUrl !== "#") {
       window.open(job.applyUrl, "_blank");
     }
@@ -358,6 +391,9 @@ export default function JobsPage() {
                 <button className="px-6 py-2 bg-gradient-to-r from-indigo-600 to-purple-600 text-white rounded-xl font-semibold hover:shadow-lg transition-all duration-300">
                   Search
                 </button>
+              </div>
+              <div className="mt-4 flex justify-center">
+                <RegionTabs id="jobs" value={region} onChange={setRegion} counts={regionCounts} />
               </div>
             </div>
           </div>
@@ -708,6 +744,7 @@ export default function JobsPage() {
                                         ✓
                                       </span>
                                     )}
+                                    {job.isPosted && <HireHutBadge />}
                                   </p>
                                   <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-gray-600">
                                     <span className="flex items-center gap-1">
@@ -719,6 +756,11 @@ export default function JobsPage() {
                                       {job.type}
                                     </span>
                                   </div>
+                                  {!job.isPosted && job.source && (
+                                    <p className="mt-1 text-[11px] text-gray-400">
+                                      via {job.source} · {job.postedTime}
+                                    </p>
+                                  )}
                                 </div>
                               </div>
 
@@ -789,7 +831,7 @@ export default function JobsPage() {
                                     {job.salary}
                                   </div>
                                   <div className="text-xs text-gray-500">
-                                    /month
+                                    Salary
                                   </div>
                                 </div>
                               </div>

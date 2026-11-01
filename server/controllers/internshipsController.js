@@ -1,117 +1,56 @@
-import axios from "axios";
 import Application from "../models/Application.js";
+import Internship from "../models/Internship.js";
+import { getPostedContent } from "../services/postedContent.js";
+import { internshipSources, toInternship } from "../services/sources/openings.js";
+import { cached, collect, dedupe, hours, visitorOf } from "../services/sources/cache.js";
+import { snippet, toUnix } from "../services/sources/text.js";
 
-let internshipCache = null;
-let internshipCacheTime = 0;
+// Internships API on RapidAPI (LinkedIn + company career sites), already used by HireHut
+const rapidInternships = async () => {
+  const key = process.env.RAPIDAPI_KEY || process.env.REACT_APP_RAPIDAPI_KEY;
+  if (!key) return [];
 
-const CACHE_DURATION = 24 * 60 * 60 * 1000;
+  // The provider renames endpoints; copy the current path from your RapidAPI dashboard if this 404s
+  const path = process.env.INTERNSHIPS_API_PATH || "/active-jb-7d";
+  const response = await fetch(`https://internships-api.p.rapidapi.com${path}`, {
+    headers: { "X-RapidAPI-Key": key, "X-RapidAPI-Host": "internships-api.p.rapidapi.com" },
+    signal: AbortSignal.timeout(15000),
+  });
+  const list = await response.json();
+  if (!Array.isArray(list)) throw new Error(list?.message || "Internships API error / quota exceeded");
 
-const normalizeInternshipData = (apiResponse) => {
-  let dataArray = [];
-
-  if (Array.isArray(apiResponse)) {
-    dataArray = apiResponse;
-  } else {
-    dataArray = Object.values(apiResponse);
-  }
-
-  return dataArray.map((item, idx) => ({
-    id: item.id || `internship-${idx + 1}`,
-    company: item.organization || "Unknown Company",
-    role: item.title || "Internship",
-    location:
-      item.locations_derived?.[0] ||
-      item.addressLocality ||
-      item.addressRegion ||
-      "Remote",
-    type: item.employment_type?.[0] || "Intern",
-    duration: "Not specified",
-
-    stipend: Math.floor(Math.random() * 20000) + 5000,
-
-    tags: [],
-    category: item.linkedin_org_industry || "General",
-    featured: false,
-    logo:
-      item.organization_logo ||
-      "https://upload.wikimedia.org/wikipedia/commons/a/ac/No_image_available.svg",
-    applicants: Math.floor(Math.random() * 200),
-    openings: Math.floor(Math.random() * 5) + 1,
-    description: item.linkedin_org_description || "No description available.",
-    applyUrl: item.external_apply_url || item.url || "#",
-    postedDate: item.date_posted || new Date().toISOString(),
-  }));
+  return list.map((item) => {
+    const location = item.locations_derived?.[0] || item.addressLocality || item.addressRegion || "";
+    return {
+      id: `rapid-${item.id}`,
+      title: item.title || "Internship",
+      company: item.organization || "Company not disclosed",
+      logo: item.organization_logo || null,
+      location: location || (item.remote_derived ? "Remote" : "Not specified"),
+      isRemote: Boolean(item.remote_derived),
+      tags: [],
+      category: item.linkedin_org_industry || "",
+      description: snippet(item.linkedin_org_description),
+      postedAt: toUnix(item.date_posted),
+      applyUrl: item.external_apply_url || item.url,
+      source: /linkedin\.com/i.test(item.url || "") ? "LinkedIn" : "Company site",
+      region: /india/i.test(location) ? "India" : "International",
+    };
+  });
 };
 
+// GET /api/internships: HireHut posts first, then real internships from every configured source
 export const getInternships = async (req, res) => {
-  try {
-    const now = Date.now();
+  const [posted, openings] = await Promise.all([
+    getPostedContent("internship"),
+    collect([...internshipSources(visitorOf(req)), cached("rapidapi:internships", hours(24), rapidInternships)]),
+  ]);
 
-    if (internshipCache && now - internshipCacheTime < CACHE_DURATION) {
-      console.log("✔ Serving internships from CACHE");
-      return res.status(200).json({ success: true, data: internshipCache });
-    }
+  const external = dedupe(openings, (o) => `${o.title} ${o.company}`)
+    .sort((a, b) => b.postedAt - a.postedAt)
+    .map(toInternship);
 
-    console.log("Fetching internships from RapidAPI…");
-
-    const options = {
-      method: "GET",
-      headers: {
-        "X-RapidAPI-Key": process.env.REACT_APP_RAPIDAPI_KEY,
-        "X-RapidAPI-Host": "internships-api.p.rapidapi.com",
-      },
-    };
-
-    const response = await fetch(
-      "https://internships-api.p.rapidapi.com/active-jb-7d",
-      options
-    );
-
-    const apiResponse = await response.json();
-
-    //console.log("Raw API Response:", apiResponse);
-
-
-    if (!Array.isArray(apiResponse)) {
-      throw new Error("API Error / Quota Exceeded");
-    }
-
-    const normalizedData = normalizeInternshipData(apiResponse);
-
-    internshipCache = normalizedData;
-    internshipCacheTime = now;
-
-    console.log("✔ Cache Updated");
-
-    res.status(200).json({ success: true, data: normalizedData });
-
-  } catch (error) {
-    console.error("❌ Internship API failed:", error.message);
-
-    if (internshipCache) {
-      console.log("⚠ Serving OLD CACHE due to API failure");
-      return res.status(200).json({ success: true, data: internshipCache });
-    }
-
-    const fallback = [
-      {
-        id: 1,
-        role: "Web Development Intern",
-        company: "HireHut",
-        location: "Remote",
-        stipend: 8000,
-        duration: "3 months",
-        tags: ["React", "Node.js"],
-        featured: true,
-        applicants: 50,
-        openings: 2,
-        type: "Remote",
-        logo: "https://cdn-icons-png.flaticon.com/512/5968/5968292.png",
-      },
-    ];
-
-    return res.status(200).json({ success: true, data: fallback });
-  }
+  res.status(200).json({ success: true, data: [...posted, ...external] });
 };
 
 export const applyToInternship = async (req, res) => {

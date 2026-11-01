@@ -31,3 +31,29 @@ export const jwtAuth = async (req, res, next) => {
 };
 
 export const protect = jwtAuth;
+
+// Sets req.user when a valid token is present, but never rejects the request
+export const optionalAuth = async (req, res, next) => {
+  try {
+    const header = req.headers.authorization;
+    if (header?.startsWith("Bearer")) {
+      const decoded = jwt.verify(header.split(" ")[1], process.env.JWT_SECRET);
+      req.user = await User.findById(decoded.id).select("-password");
+    }
+  } catch {
+    // invalid/expired token: continue as a guest
+  }
+  next();
+};
+
+// Use after jwtAuth: requireRole("recruiter", "admin")
+export const requireRole =
+  (...roles) =>
+  (req, res, next) => {
+    if (!req.user || !roles.includes(req.user.role)) {
+      return res
+        .status(403)
+        .json({ success: false, message: "You don't have access to this resource" });
+    }
+    next();
+  };

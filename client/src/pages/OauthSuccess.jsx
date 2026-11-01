@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { getStoredUser, homeFor } from "@/lib/auth";
 
 const OAuthSuccess = () => {
   const navigate = useNavigate();
@@ -48,7 +49,7 @@ const OAuthSuccess = () => {
       
       // Small delay to ensure storage is complete
       setTimeout(() => {
-        navigate("/", { replace: true });
+        navigate(homeFor(getStoredUser()), { replace: true });
       }, 100);
     } catch (error) {
       console.error("Error processing OAuth callback:", error);

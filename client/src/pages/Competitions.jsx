@@ -18,6 +18,8 @@ import {
 import TopNav from "../components/TopNav";
 import SideNav from "../components/SideNav";
 import axiosInstance from "../api/axios";
+import { trackPostClick } from "@/lib/auth";
+import HireHutBadge from "../components/HireHutBadge";
 
 export default function CompetitionsPage() {
   const [isOpen, setIsOpen] = useState(false);
@@ -191,10 +193,8 @@ export default function CompetitionsPage() {
             compType = "Aptitude Challenge";
           }
 
-          // Determine level
-          const level = ["Beginner", "Intermediate", "Advanced", "All Levels"][
-            Math.floor(Math.random() * 4)
-          ];
+          // Sources don't report difficulty
+          const level = "All Levels";
 
           // Check if competition is open or closed
           const now = new Date();
@@ -217,6 +217,28 @@ export default function CompetitionsPage() {
             "https://images.unsplash.com/photo-1446776653964-20c1d3a81b06?w=400",
           ];
 
+          if (comp.isPosted) {
+            return {
+              id,
+              title: comp.title,
+              organizer: comp.platform,
+              thumbnail: comp.coverImage || thumbnails[i % thumbnails.length],
+              type: comp.category || compType,
+              level: comp.level || "All Levels",
+              participants: comp.clicks || 0,
+              prize: Number(comp.prize) || 0,
+              status,
+              duration: durationStr,
+              durationDays,
+              deadline: comp.deadline || comp.end || comp.start,
+              tags: comp.tags?.length ? comp.tags.slice(0, 3) : [comp.category || "Competition"],
+              featured: Boolean(comp.featured),
+              applyUrl: comp.url || "#",
+              isPosted: true,
+              postId: comp.postId,
+            };
+          }
+
           return {
             id,
             title: comp.title || comp.event || "Untitled Competition",
@@ -224,8 +246,10 @@ export default function CompetitionsPage() {
             thumbnail: thumbnails[i % thumbnails.length],
             type: compType,
             level: level,
-            participants: Math.floor(Math.random() * 50000) + 1000,
-            prize: Math.random() > 0.6 ? Math.floor(Math.random() * 2000000) + 50000 : 0,
+            // Only real numbers from the source (e.g. Kaggle team counts and rewards)
+            participants: comp.participants ?? null,
+            prize: Number(comp.prize) || 0,
+            prizeText: comp.prizeText || null,
             status: status,
             duration: durationStr,
             durationDays: durationDays,
@@ -233,7 +257,7 @@ export default function CompetitionsPage() {
             tags: Array.isArray(comp.tags) && comp.tags.length > 0
               ? comp.tags.slice(0, 3)
               : [compType.split(" ")[0], "Competition"],
-            featured: Math.random() > 0.7,
+            featured: false,
             applyUrl: comp.url || comp.href || "#",
           };
         });
@@ -241,26 +265,7 @@ export default function CompetitionsPage() {
         setAllCompetitions(normalized);
       } catch (error) {
         console.error("Error fetching competitions:", error);
-        // Fallback data in case of error
-        setAllCompetitions([
-          {
-            id: 1,
-            title: "HackIndia 2024 - National Level Hackathon",
-            organizer: "TechCorp India",
-            thumbnail: "https://images.unsplash.com/photo-1504384308090-c894fdcc538d?w=400",
-            type: "Hackathon",
-            level: "Intermediate",
-            participants: 2500,
-            prize: 500000,
-            status: "Open",
-            duration: "48 hours",
-            durationDays: 2,
-            deadline: "2024-12-15",
-            tags: ["Web Dev", "AI/ML", "Blockchain"],
-            featured: true,
-            applyUrl: "https://example.com/hackindia2024",
-          },
-        ]);
+        setAllCompetitions([]);
       } finally {
         setLoading(false);
       }
@@ -658,9 +663,9 @@ export default function CompetitionsPage() {
                                   />
                                 </button>
                               </div>
-                              {comp.prize > 0 && (
+                              {(comp.prize > 0 || comp.prizeText) && (
                                 <div className="absolute bottom-2 left-2 bg-green-500 text-white px-3 py-1 rounded-full text-xs font-bold">
-                                  ₹{(comp.prize / 1000).toFixed(0)}K Prize
+                                  {comp.prize > 0 ? `₹${(comp.prize / 1000).toFixed(0)}K Prize` : comp.prizeText}
                                 </div>
                               )}
                             </div>
@@ -683,16 +688,19 @@ export default function CompetitionsPage() {
                               </h4>
 
                               {/* Organizer */}
-                              <p className="text-sm text-gray-600">
-                                by {comp.organizer}
+                              <p className="text-sm text-gray-600 flex items-center gap-1.5">
+                                <span className="truncate">by {comp.organizer}</span>
+                                {comp.isPosted && <HireHutBadge />}
                               </p>
 
                               {/* Competition Info */}
                               <div className="flex items-center gap-3 text-xs text-gray-600">
-                                <span className="flex items-center gap-1">
-                                  <Users className="w-3.5 h-3.5" />
-                                  {comp.participants.toLocaleString()}
-                                </span>
+                                {comp.participants != null && (
+                                  <span className="flex items-center gap-1">
+                                    <Users className="w-3.5 h-3.5" />
+                                    {comp.participants.toLocaleString()}
+                                  </span>
+                                )}
                                 <span className="flex items-center gap-1">
                                   <Clock className="w-3.5 h-3.5" />
                                   {comp.duration}
@@ -748,6 +756,7 @@ export default function CompetitionsPage() {
 
                                 <button
                                   onClick={() => {
+                                    if (comp.status !== "Closed") trackPostClick(comp);
                                     if (
                                       comp.applyUrl &&
                                       comp.applyUrl !== "#"

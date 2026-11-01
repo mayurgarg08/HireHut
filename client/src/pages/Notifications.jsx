@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import TopNav from "../components/TopNav";
 import SideNav from "../components/SideNav";
+import { API_URL } from "@/lib/config";
 
 const Notifications = () => {
   const [notifications, setNotifications] = useState([]);
@@ -40,7 +41,7 @@ const Notifications = () => {
     try {
       setLoading(true);
       const { data } = await axios.get(
-        "https://hirehut.onrender.com/api/notifications",
+        `${API_URL}/notifications`,
         {
           headers: {
             Authorization: `Bearer ${localStorage.getItem("token")}`,

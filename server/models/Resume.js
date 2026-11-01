@@ -18,6 +18,7 @@ const ExperienceSchema = new mongoose.Schema(
   {
     company: String,
     position: String,
+    location: String,
     startDate: String,
     endDate: String,
     current: { type: Boolean, default: false },
@@ -31,8 +32,11 @@ const ProjectSchema = new mongoose.Schema(
   {
     name: String,
     technologies: String,
-    description: String,
-    link: String,
+    startDate: String,
+    endDate: String,
+    description: String, // one achievement per line; rendered as bullet points
+    link: String, // live demo
+    github: String,
   },
   { _id: false }
 );
@@ -42,6 +46,7 @@ const CertificationSchema = new mongoose.Schema(
     name: String,
     issuer: String,
     date: String,
+    location: String,
     link: String,
   },
   { _id: false }

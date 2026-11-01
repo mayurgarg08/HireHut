@@ -26,8 +26,12 @@ import profileRoutes from "./routes/profileRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
 import passport from "./config/passport.js";
 import notificationsRoutes from "./routes/notificationsRoutes.js";
+import postsRoutes from "./routes/postsRoutes.js";
+import { serveMedia } from "./services/media.js";
 
 const app = express();
+// Render terminates HTTPS at its proxy; trust it so req.protocol is "https" for media URLs
+app.set("trust proxy", 1);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -49,10 +53,17 @@ uploadDirs.forEach((dir) => {
   }
 });
 
+// CLIENT_URL may be a comma-separated list; the Vite dev server is always allowed
+const allowedOrigins = [
+  ...(process.env.CLIENT_URL || "").split(",").map((o) => o.trim()).filter(Boolean),
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+];
+
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 app.use(
   cors({
-    origin: process.env.CLIENT_URL,
+    origin: allowedOrigins,
     credentials: true,
   })
 );
@@ -82,6 +93,8 @@ app.use("/api/connections", connectionRoutes);
 app.use("/api/messages", messageRoutes);
 app.use("/api/profile", profileRoutes);
 app.use("/api/notifications", notificationsRoutes);
+app.use("/api/posts", postsRoutes);
+app.get("/api/media/:id", serveMedia);
 
 app.get("/", (req, res) => {
   res.send("HireHut API is running...");
@@ -98,7 +111,7 @@ const server = http.createServer(app);
 
 const io = new Server(server, {
   cors: {
-    origin: process.env.CLIENT_URL,
+    origin: allowedOrigins,
     methods: ["GET", "POST"],
     credentials: true,
   },

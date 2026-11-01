@@ -1,11 +1,13 @@
 // controllers/articlesController.js
 import axios from "axios";
+import { getPostedContent } from "../services/postedContent.js";
 
 let articlesCache = null;
 let cacheTime = 0;
 const CACHE_DURATION = 6 * 60 * 60 * 1000; // 6 hours
 
 export const getArticles = async (req, res) => {
+  const posted = await getPostedContent("article");
   try {
     const now = Date.now();
 
@@ -13,8 +15,8 @@ export const getArticles = async (req, res) => {
     if (articlesCache && now - cacheTime < CACHE_DURATION) {
       return res.json({
         source: "cache",
-        count: articlesCache.length,
-        data: articlesCache,
+        count: posted.length + articlesCache.length,
+        data: [...posted, ...articlesCache],
       });
     }
 
@@ -50,11 +52,15 @@ export const getArticles = async (req, res) => {
 
     res.json({
       source: "live",
-      count: normalized.length,
-      data: normalized,
+      count: posted.length + normalized.length,
+      data: [...posted, ...normalized],
     });
   } catch (error) {
     console.error("Articles API Error:", error.message);
+    if (posted.length || articlesCache) {
+      const data = [...posted, ...(articlesCache || [])];
+      return res.json({ source: "fallback", count: data.length, data });
+    }
     res.status(500).json({
       error: "Failed to fetch Articles articles",
       details: error.message,

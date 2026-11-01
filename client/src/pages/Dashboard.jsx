@@ -19,6 +19,7 @@ import {
 
 import SideNav from "../components/SideNav";
 import TopNav from "../components/TopNav";
+import { formatLPA } from "../components/studio/postTypes";
 import { Card, CardContent } from "@/components/ui/card";
 
 // Utility function to get a consistent color scheme based on title
@@ -316,11 +317,9 @@ export default function Dashboard() {
                       logo={job.companyLogo}
                       type={job.employmentType || "Full-Time"}
                       salary={
-                        job.minSalary && job.maxSalary
-                          ? `${job.minSalary}-${job.maxSalary} ${
-                              job.currency || "LPA"
-                            }`
-                          : "Not Disclosed"
+                        job.isPosted
+                          ? formatLPA(job.minSalary, job.maxSalary)
+                          : job.salaryText || "Not Disclosed"
                       }
                       location={
                         Array.isArray(job.locationRestrictions)
@@ -362,7 +361,7 @@ export default function Dashboard() {
                         stipend={
                           typeof internship.stipend === "number"
                             ? `₹${internship.stipend.toLocaleString()}/month`
-                            : internship.stipend || "Not disclosed"
+                            : internship.stipendText || "Not disclosed"
                         }
                         location={
                           Array.isArray(internship.locationRestrictions)

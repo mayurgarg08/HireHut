@@ -25,26 +25,9 @@ import {
 
 const router = express.Router();
 
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    let uploadPath = "uploads/";
-
-    if (file.fieldname === "profilePicture") {
-      uploadPath = "uploads/profile/";
-    } else if (file.fieldname === "bannerImage") {
-      uploadPath = "uploads/banners/";
-    } else if (file.fieldname === "certification") {
-      uploadPath = "uploads/certifications/";
-    }
-
-    cb(null, uploadPath);
-  },
-  filename: (req, file, cb) => {
-    const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
-    const ext = path.extname(file.originalname);
-    cb(null, file.fieldname + "-" + uniqueSuffix + ext);
-  },
-});
+// Files are kept in memory and saved to MongoDB (see services/media.js);
+// Render's free tier wipes the local disk on every restart.
+const storage = multer.memoryStorage();
 
 const multerUpload = multer({
   storage: storage,
@@ -53,7 +36,7 @@ const multerUpload = multer({
   },
   fileFilter: (req, file, cb) => {
     // Accept images and PDFs
-    const allowedTypes = /jpeg|jpg|png|gif|pdf/;
+    const allowedTypes = /jpeg|jpg|png|gif|webp|pdf/;
     const extname = allowedTypes.test(
       path.extname(file.originalname).toLowerCase(),
     );

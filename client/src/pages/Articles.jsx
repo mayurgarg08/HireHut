@@ -12,6 +12,9 @@ import {
 } from "lucide-react";
 import TopNav from "../components/TopNav";
 import SideNav from "../components/SideNav";
+import { trackPostClick } from "@/lib/auth";
+import HireHutBadge from "../components/HireHutBadge";
+import { API_URL } from "@/lib/config";
 
 export default function MentorshipsPage() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -102,7 +105,7 @@ export default function MentorshipsPage() {
 
         // Simulating axios call
         const response = await fetch(
-          "https://hirehut.onrender.com/api/articles",
+          `${API_URL}/articles`,
         );
         const res = await response.json();
 
@@ -140,7 +143,9 @@ export default function MentorshipsPage() {
               : ["mentorship"],
             publishedAt: item.publishedAt || new Date().toISOString(),
             url: item.url || "#",
-            featured: Math.random() > 0.7,
+            featured: item.isPosted ? Boolean(item.featured) : Math.random() > 0.7,
+            isPosted: item.isPosted,
+            postId: item.postId,
           };
         });
 
@@ -472,8 +477,9 @@ export default function MentorshipsPage() {
                                   }}
                                 />
                                 <div>
-                                  <p className="text-sm font-semibold text-gray-900">
+                                  <p className="text-sm font-semibold text-gray-900 flex items-center gap-1.5">
                                     {item.author}
+                                    {item.isPosted && <HireHutBadge />}
                                   </p>
                                   <p className="text-xs text-gray-500">
                                     {new Date(
@@ -522,6 +528,8 @@ export default function MentorshipsPage() {
 
                                 <button
                                   onClick={() => {
+                                    // In-app articles count their own views
+                                    if (item.url?.startsWith("http")) trackPostClick(item);
                                     if (item.url && item.url !== "#") {
                                       window.open(item.url, "_blank");
                                     }
